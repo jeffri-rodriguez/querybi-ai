@@ -1,10 +1,25 @@
+-- QUERYBI AI: instalacion mediante phpMyAdmin.
+-- Sintaxis compatible con MySQL 5.7/8.x y MariaDB 10.2.1 o posterior.
+-- Importar desde Inicio (nivel servidor) > Importar > formato SQL > UTF-8.
+-- Crea querybi_ai_pagina y db_empresa_demo; requiere permiso CREATE.
+-- Las bases pueden existir, pero deben estar vacias antes de esta instalacion.
+-- No reutilizar este instalador sobre una base con tablas o datos del proyecto.
+-- Se conservan estructura, relaciones, datos y credenciales WEB del original.
+-- CHECK sin nombre admite MySQL 5.7, que analiza estas reglas pero las ignora.
+-- MySQL aplica CHECK desde 8.0.16; MariaDB los aplica desde 10.2.1.
+-- Las validaciones del servidor PHP siguen siendo necesarias.
+
+SET @QUERYBI_SQL_MODE_ANTERIOR = @@SESSION.sql_mode;
+SET @QUERYBI_FK_ANTERIOR = @@SESSION.foreign_key_checks;
+
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION foreign_key_checks = 1;
-SET SESSION check_constraint_checks = 1;
+-- Esta variable existe solo en MariaDB; MySQL ignora el comentario ejecutable.
+/*M!100201 SET SESSION check_constraint_checks = 1 */;
 SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
-CREATE DATABASE querybi_ai_pagina CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS querybi_ai_pagina CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- 1. PLATAFORMA
 USE querybi_ai_pagina;
@@ -19,10 +34,10 @@ CREATE TABLE empresas (
     actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_empresas_nombre (nombre_empresa),
     UNIQUE KEY uq_empresas_ruc (ruc),
-    CONSTRAINT ck_empresas_nombre CHECK (CHAR_LENGTH(TRIM(nombre_empresa)) BETWEEN 2 AND 80),
+    CHECK (CHAR_LENGTH(TRIM(nombre_empresa)) BETWEEN 2 AND 80),
     -- Solo valida formato, no existencia ni validez fiscal del RUC.
-    CONSTRAINT ck_empresas_ruc CHECK (ruc IS NULL OR ruc REGEXP '^[0-9]{11}$')
-) ENGINE=InnoDB;
+    CHECK (ruc IS NULL OR ruc REGEXP '^[0-9]{11}$')
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE usuarios (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -38,13 +53,13 @@ CREATE TABLE usuarios (
     UNIQUE KEY uq_usuarios_empresa_id (empresa_id,id),
     KEY ix_usuarios_empresa_rol (empresa_id,rol,activo),
     CONSTRAINT fk_usuarios_empresa FOREIGN KEY (empresa_id) REFERENCES empresas(id),
-    CONSTRAINT ck_usuarios_empresa_rol CHECK (
+    CHECK (
         (rol = 'superadministrador' AND empresa_id IS NULL) OR
         (rol IN ('administrador','usuario') AND empresa_id IS NOT NULL)
     ),
-    CONSTRAINT ck_usuarios_activo CHECK (activo IN (0,1)),
-    CONSTRAINT ck_usuarios_nombre CHECK (CHAR_LENGTH(TRIM(nombre)) BETWEEN 2 AND 80)
-) ENGINE=InnoDB;
+    CHECK (activo IN (0,1)),
+    CHECK (CHAR_LENGTH(TRIM(nombre)) BETWEEN 2 AND 80)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE fuentes_datos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -63,10 +78,10 @@ CREATE TABLE fuentes_datos (
     UNIQUE KEY uq_fuentes_empresa_nombre (empresa_id,nombre_conexion),
     UNIQUE KEY uq_fuentes_empresa_id (empresa_id,id),
     CONSTRAINT fk_fuentes_empresa FOREIGN KEY (empresa_id) REFERENCES empresas(id),
-    CONSTRAINT ck_fuentes_puerto CHECK (puerto BETWEEN 1 AND 65535),
-    CONSTRAINT ck_fuentes_nombre CHECK (CHAR_LENGTH(TRIM(nombre_conexion)) BETWEEN 2 AND 80),
-    CONSTRAINT ck_fuentes_habilitada CHECK (habilitada IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (puerto BETWEEN 1 AND 65535),
+    CHECK (CHAR_LENGTH(TRIM(nombre_conexion)) BETWEEN 2 AND 80),
+    CHECK (habilitada IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE esquema_tablas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -77,8 +92,8 @@ CREATE TABLE esquema_tablas (
     UNIQUE KEY uq_tablas_fuente_nombre (fuente_id,nombre_tabla),
     UNIQUE KEY uq_tablas_fuente_id (fuente_id,id),
     CONSTRAINT fk_esquema_tablas_fuente FOREIGN KEY (fuente_id) REFERENCES fuentes_datos(id),
-    CONSTRAINT ck_tablas_habilitada CHECK (habilitada IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (habilitada IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE esquema_columnas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -95,11 +110,11 @@ CREATE TABLE esquema_columnas (
     UNIQUE KEY uq_columnas_fuente_id (fuente_id,id),
     CONSTRAINT fk_columnas_fuente_tabla FOREIGN KEY (fuente_id,tabla_id)
         REFERENCES esquema_tablas(fuente_id,id),
-    CONSTRAINT ck_columnas_booleanos CHECK (
+    CHECK (
         permite_nulos IN (0,1) AND es_clave_primaria IN (0,1)
         AND es_clave_foranea IN (0,1) AND habilitada IN (0,1)
     )
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Referenciado -> foraneo: clientes.id -> ventas.cliente_id.
 -- Agrupar por nombre_restriccion y ordenar por posicion para una FK compuesta.
@@ -117,9 +132,9 @@ CREATE TABLE esquema_relaciones (
         REFERENCES esquema_columnas(fuente_id,id),
     CONSTRAINT fk_relaciones_foranea FOREIGN KEY (fuente_id,columna_foranea_id)
         REFERENCES esquema_columnas(fuente_id,id),
-    CONSTRAINT ck_relaciones_posicion CHECK (posicion >= 1),
-    CONSTRAINT ck_relaciones_habilitada CHECK (habilitada IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (posicion >= 1),
+    CHECK (habilitada IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE historial_consultas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -141,13 +156,13 @@ CREATE TABLE historial_consultas (
         REFERENCES usuarios(empresa_id,id),
     CONSTRAINT fk_historial_empresa_fuente FOREIGN KEY (empresa_id,fuente_id)
         REFERENCES fuentes_datos(empresa_id,id),
-    CONSTRAINT ck_historial_pregunta CHECK (CHAR_LENGTH(TRIM(preguntaUsuario)) BETWEEN 5 AND 1000),
-    CONSTRAINT ck_historial_validacion_sql CHECK (
+    CHECK (CHAR_LENGTH(TRIM(preguntaUsuario)) BETWEEN 5 AND 1000),
+    CHECK (
         estado_validacion <> 'Valida' OR
         (sqlGenerado IS NOT NULL AND CHAR_LENGTH(TRIM(sqlGenerado)) > 0)
     ),
-    CONSTRAINT ck_historial_fechas CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fechaConsulta)
-) ENGINE=InnoDB;
+    CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fechaConsulta)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE resultados_consulta (
     consulta_id INT UNSIGNED PRIMARY KEY,
@@ -157,12 +172,12 @@ CREATE TABLE resultados_consulta (
     truncado BOOLEAN NOT NULL DEFAULT FALSE,
     creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_resultados_consulta FOREIGN KEY (consulta_id) REFERENCES historial_consultas(id),
-    CONSTRAINT ck_resultados_json_columnas CHECK (JSON_VALID(columnas)),
-    CONSTRAINT ck_resultados_json_filas CHECK (JSON_VALID(filas)),
-    CONSTRAINT ck_resultados_arrays CHECK (JSON_TYPE(columnas) = 'ARRAY' AND JSON_TYPE(filas) = 'ARRAY'),
-    CONSTRAINT ck_resultados_cantidad CHECK (filas_guardadas = JSON_LENGTH(filas)),
-    CONSTRAINT ck_resultados_truncado CHECK (truncado IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (JSON_VALID(columnas)),
+    CHECK (JSON_VALID(filas)),
+    CHECK (JSON_TYPE(columnas) = 'ARRAY' AND JSON_TYPE(filas) = 'ARRAY'),
+    CHECK (filas_guardadas = JSON_LENGTH(filas)),
+    CHECK (truncado IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- La empresa y el propietario se obtienen mediante la consulta.
 -- La FK hacia resultados impide guardar reportes sin resultado disponible.
@@ -174,8 +189,8 @@ CREATE TABLE reportes (
     creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_reportes_consulta (consulta_id),
     CONSTRAINT fk_reportes_resultado FOREIGN KEY (consulta_id) REFERENCES resultados_consulta(consulta_id),
-    CONSTRAINT ck_reportes_titulo CHECK (CHAR_LENGTH(TRIM(titulo)) BETWEEN 2 AND 150)
-) ENGINE=InnoDB;
+    CHECK (CHAR_LENGTH(TRIM(titulo)) BETWEEN 2 AND 150)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Todas las FK de plataforma omiten acciones: InnoDB restringe los borrados
 -- y cambios de identificadores referenciados. Usar activacion/desactivacion.
@@ -193,8 +208,8 @@ CREATE TABLE sucursales (
     direccion VARCHAR(255) NOT NULL,
     ciudad VARCHAR(100) NOT NULL,
     activa BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT ck_sucursales_activa CHECK (activa IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (activa IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE empleados (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -205,22 +220,22 @@ CREATE TABLE empleados (
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     UNIQUE KEY uq_empleados_sucursal_id (sucursal_id,id),
     CONSTRAINT fk_empleados_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
-    CONSTRAINT ck_empleados_activo CHECK (activo IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (activo IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE proveedores (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre_proveedor VARCHAR(150) NOT NULL,
     telefono VARCHAR(20) NULL,
     correo VARCHAR(120) NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE clientes (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(150) NOT NULL,
     ciudad VARCHAR(100) NOT NULL COMMENT 'Ciudad del cliente, diferente de ciudad de sucursal',
     correo VARCHAR(120) NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE productos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -229,9 +244,9 @@ CREATE TABLE productos (
     proveedor_id INT UNSIGNED NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT fk_productos_proveedor FOREIGN KEY (proveedor_id) REFERENCES proveedores(id),
-    CONSTRAINT ck_productos_precio CHECK (precio_unitario >= 0),
-    CONSTRAINT ck_productos_activo CHECK (activo IN (0,1))
-) ENGINE=InnoDB;
+    CHECK (precio_unitario >= 0),
+    CHECK (activo IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE inventario (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -242,8 +257,8 @@ CREATE TABLE inventario (
     UNIQUE KEY uq_inventario_producto_sucursal (producto_id,sucursal_id),
     CONSTRAINT fk_inventario_producto FOREIGN KEY (producto_id) REFERENCES productos(id),
     CONSTRAINT fk_inventario_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
-    CONSTRAINT ck_inventario_stock CHECK (stock_actual >= 0 AND stock_minimo >= 0)
-) ENGINE=InnoDB;
+    CHECK (stock_actual >= 0 AND stock_minimo >= 0)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE ventas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -257,8 +272,8 @@ CREATE TABLE ventas (
     CONSTRAINT fk_ventas_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
     CONSTRAINT fk_ventas_empleado_sucursal FOREIGN KEY (sucursal_id,empleado_id)
         REFERENCES empleados(sucursal_id,id),
-    CONSTRAINT ck_ventas_total CHECK (total_importe >= 0)
-) ENGINE=InnoDB;
+    CHECK (total_importe >= 0)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE detalle_ventas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -270,10 +285,10 @@ CREATE TABLE detalle_ventas (
     UNIQUE KEY uq_detalle_venta_producto (venta_id,producto_id),
     CONSTRAINT fk_detalle_venta FOREIGN KEY (venta_id) REFERENCES ventas(id),
     CONSTRAINT fk_detalle_producto FOREIGN KEY (producto_id) REFERENCES productos(id),
-    CONSTRAINT ck_detalle_cantidad CHECK (cantidad > 0),
-    CONSTRAINT ck_detalle_precio CHECK (precio_unitario_venta >= 0),
-    CONSTRAINT ck_detalle_subtotal CHECK (subtotal = ROUND(cantidad * precio_unitario_venta,2))
-) ENGINE=InnoDB;
+    CHECK (cantidad > 0),
+    CHECK (precio_unitario_venta >= 0),
+    CHECK (subtotal = ROUND(cantidad * precio_unitario_venta,2))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 
 -- 3. DATOS DE PRUEBA: todos son ficticios.
@@ -353,7 +368,7 @@ INSERT INTO fuentes_datos
 (id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,descripcion)
 VALUES (1,1,'Tienda Demo','127.0.0.1','db_empresa_demo','querybi_lector_demo',
 'Fuente sintetica preparada para consultas futuras. Esta version registra su configuracion, pero no abre una conexion de lectura a la tienda.');
--- usuario_db es un dato del catalogo; no crea un usuario del servidor MariaDB.
+-- usuario_db es un dato del catalogo; no crea un usuario del servidor MySQL/MariaDB.
 -- referencia_credencial queda NULL hasta implementar y configurar la conexion externa.
 
 -- Estos metadatos se registran durante la instalacion usando INFORMATION_SCHEMA.
@@ -447,3 +462,7 @@ UNION ALL
 SELECT 'resultados_consulta',COUNT(*) FROM querybi_ai_pagina.resultados_consulta
 UNION ALL
 SELECT 'reportes',COUNT(*) FROM querybi_ai_pagina.reportes;
+
+-- Restaurar la configuracion general de la sesion usada para importar.
+SET SESSION sql_mode = @QUERYBI_SQL_MODE_ANTERIOR;
+SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
