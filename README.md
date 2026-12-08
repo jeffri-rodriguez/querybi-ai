@@ -4,7 +4,7 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
+El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript y PHP. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
@@ -85,8 +85,8 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 - CSS3 en archivos externos para la presentación.
 - JavaScript para las interacciones y el almacenamiento local.
 - PHP para las sesiones, las páginas protegidas y las operaciones del servidor.
-- PDO y `pdo_mysql` para acceder a MariaDB.
-- MariaDB 10.4.32, utilizado en el entorno XAMPP del proyecto.
+- PDO y `pdo_mysql` para acceder a MySQL y MariaDB.
+- MariaDB 10.4.32 en XAMPP y MySQL 8.4.13 en la verificación de compatibilidad.
 - Git y GitHub para el control de versiones y la integración del código.
 
 El segundo avance mantiene el backend en PHP con arquitectura cliente-servidor y se ejecuta sin dependencias de npm o Composer. La integración con IA se pospone.
@@ -137,6 +137,9 @@ querybi-ai/
     README.md
     .gitignore
     scriptBD_compatible.sql
+
+    pruebas/
+        verificar.py
 
     cliente/
         index.html
@@ -252,19 +255,20 @@ querybi-ai/
 
 `publico.css` se conserva porque la página de recuperación todavía utiliza ese diseño. Los estilos de acceso y de los paneles mantienen sus archivos propios.
 
-## 6. Instalación y ejecución
+## 6. Instalación local con XAMPP
 
 ### 6.1. Requisitos
 
-- Un servidor que procese PHP y permita sesiones.
-- Extensiones `PDO` y `pdo_mysql` habilitadas.
-- MariaDB 10.4.32 para utilizar el SQL del entorno XAMPP preparado para el curso.
+- XAMPP para Windows con Apache, PHP y el módulo que el panel llama **MySQL**. En la instalación local del grupo, ese módulo ejecuta MariaDB 10.4.32.
+- Extensiones `PDO` y `pdo_mysql` habilitadas en el PHP de XAMPP.
 - Navegador con JavaScript, cookies y `localStorage` disponibles para los módulos que los utilizan.
 - Git, si se obtiene o actualiza el código desde el repositorio.
 
 ### 6.2. Preparar las bases de datos
 
-Iniciar el módulo MySQL de XAMPP, que en este entorno ejecuta MariaDB, y abrir phpMyAdmin. En **Inicio → Importar**, seleccionar `scriptBD_compatible.sql` en formato SQL y codificación UTF-8. Este archivo incluye la instalación y la actualización de las dos bases de datos.
+1. Abrir el panel de XAMPP y pulsar **Start** en **Apache** y **MySQL**.
+2. Abrir `http://localhost/phpmyadmin/`. Si Apache usa otro puerto, añadirlo a la URL.
+3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Este único archivo instala o actualiza las dos bases de datos. Si ya existe una instalación anterior, hacer primero la copia de seguridad descrita abajo.
 
 #### Instalación nueva
 
@@ -328,7 +332,7 @@ Utilizar el archivo existente:
 servidor/configuracion.local.php
 ```
 
-El proyecto mantiene este archivo incluido en Git y en la publicación por FTP, según el acuerdo del grupo. Debe contener los datos correspondientes al entorno donde se ejecuta PHP.
+El archivo incluido en Git sirve como configuración inicial de desarrollo. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor.
 
 La estructura de configuración es la siguiente; sustituir los valores de usuario y contraseña por los de la instalación:
 
@@ -343,26 +347,25 @@ return [
     'host' => '127.0.0.1',
     'puerto' => 3306,
     'nombre' => 'querybi_ai_pagina',
-    'usuario' => 'USUARIO_DE_MARIADB',
-    'clave' => 'CONTRASENA_DE_MARIADB'
+    'usuario' => 'USUARIO_DE_LA_BASE',
+    'clave' => 'CONTRASENA_DE_LA_BASE'
 ];
 ```
 
 - `host`: servidor de la base de la plataforma, visto desde PHP.
-- `puerto`: entero, sin comillas, correspondiente al servicio MariaDB.
+- `puerto`: entero, sin comillas, correspondiente al servicio MySQL o MariaDB.
 - `nombre`: base interna de QueryBI; localmente `querybi_ai_pagina`.
 - `usuario` y `clave`: credenciales del servidor de bases de datos, distintas de las cuentas web de demostración.
 
 `nombre` indica el esquema de la plataforma. La conexión comercial de Tienda Demo se configura por separado.
 
-Los valores incluidos en Git deben corresponder al entorno académico. No incorporar credenciales de servicios reales ajenos al proyecto.
+Las credenciales asignadas por el profesor se conservan en la copia configurada en su servidor, fuera del historial de Git.
 
 ### 6.5. Ejecutar con Apache de XAMPP
 
-1. Colocar la carpeta completa del proyecto en el directorio de publicación de Apache. En XAMPP para Windows, por ejemplo: `C:/xampp/htdocs/querybi-ai/`.
-2. Iniciar Apache y MySQL/MariaDB.
-3. Ajustar `servidor/configuracion.local.php`.
-4. Abrir la raíz del proyecto:
+1. Colocar `index.php`, `cliente/` y `servidor/` en `C:/xampp/htdocs/querybi-ai/`.
+2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `servidor/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
+3. Abrir la raíz del proyecto.
 
 ```text
 http://localhost/querybi-ai/
@@ -376,25 +379,9 @@ Para acceder directamente al ingreso:
 http://localhost/querybi-ai/servidor/acceso/login.php
 ```
 
-Los ejemplos de URL suponen que la carpeta se llama `querybi-ai`; adaptar ese segmento al nombre real.
+Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si se cambia el nombre o el puerto de Apache, ajustar la URL. El puerto de MariaDB se configura en `servidor/configuracion.local.php`.
 
-### 6.6. Ejecutar con el servidor integrado de PHP
-
-Con MariaDB iniciado y la configuración preparada, abrir una terminal en la raíz que contiene `index.php`, `cliente/`, `servidor/` y `README.md`:
-
-```bash
-php -S localhost:8000
-```
-
-Abrir:
-
-```text
-http://localhost:8000/
-```
-
-Detener con `Ctrl + C`. Esta alternativa requiere que PHP esté disponible en la terminal y se utiliza para desarrollo local.
-
-### 6.7. Consideraciones de ejecución
+### 6.6. Consideraciones de ejecución
 
 - Ejecutar el proyecto completo desde su raíz, conservando ambas carpetas principales.
 - Abrir la aplicación mediante HTTP en el servidor PHP; `file://` no ejecuta PHP.
@@ -403,7 +390,7 @@ Detener con `Ctrl + C`. Esta alternativa requiere que PHP esté disponible en la
 - Realizar una recarga forzada cuando se actualicen CSS o JavaScript y el navegador conserve versiones anteriores.
 - MariaDB debe estar disponible al ingresar y al abrir páginas protegidas. Las páginas públicas estáticas no requieren consultar la base.
 
-### 6.8. Habilitar la lectura de Tienda Demo
+### 6.7. Habilitar la lectura de Tienda Demo
 
 1. Importar el único `scriptBD_compatible.sql`. Al final del archivo están las sentencias para crear `querybi_lector_demo` y otorgarle `SELECT` sobre las columnas requeridas. El administrador de MySQL o MariaDB ejecuta esas sentencias con una contraseña propia y el origen desde el que se conecta PHP.
 2. Crear `servidor/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
@@ -560,7 +547,7 @@ Guardar configura una fuente; no comprueba la conexión con la base empresarial,
 no ejecuta SQL y no descubre automáticamente su esquema. La habilitación es
 un estado del catálogo, no una prueba de conectividad.
 
-El formulario de fuentes registra la configuración del catálogo. La contraseña de lectura y la referencia se habilitan según el procedimiento de la sección 6.8. El esquema registrado se revisa por separado.
+El formulario de fuentes registra la configuración del catálogo. La contraseña de lectura y la referencia se habilitan según el procedimiento de la sección 6.7. El esquema registrado se revisa por separado.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
@@ -643,9 +630,23 @@ La acción elimina sus registros locales y permite volver a cargar los valores i
 
 No modifica las cuentas ni las fuentes de MariaDB, ni elimina los datos locales correspondientes a otras cuentas.
 
-## 10. Comprobación manual y evidencias
+## 10. Pruebas y evidencias
 
-Realizar estas comprobaciones en la instalación local y repetir las pertinentes en el servidor del curso. Las filas indican el resultado esperado; no sustituyen la prueba real ni sus evidencias.
+### Pruebas ejecutables en Windows
+
+Desde la raíz del repositorio, ejecutar en PowerShell con Python 3.9 o posterior. El ejemplo usa los binarios de XAMPP. Para probar MySQL, indicar la carpeta `bin` de esa instalación.
+
+```powershell
+py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\mysql\bin' --resultado "$env:TEMP\querybi-resultados.json"
+```
+
+La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
+
+La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, la persistencia de preguntas, los permisos de esquema, los cuatro ejemplos de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
+
+### Comprobación manual
+
+Realizar estas comprobaciones en la instalación local y repetir las pertinentes en el servidor del curso. Guardar evidencias de los resultados obtenidos.
 
 ### Sitio público
 
@@ -661,7 +662,7 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Probar una pantalla estrecha | Menú público utilizable y contenido sin desbordamiento horizontal |
 | Pulsar Acceder | Se abre el login actual |
 
-### Acceso y persistencia en MariaDB
+### Acceso y persistencia en la base de datos
 
 | Prueba | Resultado esperado |
 |---|---|
@@ -881,37 +882,32 @@ Las cuentas incluidas en este proyecto son exclusivamente de demostración.
 
 ## 13. Publicación por FTP en el servidor del curso
 
-El servidor del profesor debe procesar PHP, permitir sesiones y disponer de un motor de bases de datos compatible con el script. La compatibilidad preparada corresponde a MariaDB 10.4.32; confirmar el motor y la versión del destino antes de importar.
+La instalación del curso usa MySQL en Laragon. Confirmar la versión del servicio con `SELECT VERSION()` y comprobar que el servidor web procese PHP, permita sesiones y tenga habilitado `pdo_mysql`.
 
 ### Preparación de datos
 
-1. Entregar `scriptBD_compatible.sql`, que incluye las dos bases y se importa siguiendo la sección 6.2.
-2. Confirmar los nombres de las bases y las credenciales de conexión que se utilizarán en ese servidor.
-3. Si los nombres difieren de los locales, mantener coherencia en todas las referencias del SQL, las consultas de metadatos, la configuración de la plataforma y los datos del catálogo de fuentes.
-4. Ajustar `servidor/configuracion.local.php` con el host, puerto, base de la plataforma, usuario y contraseña asignados.
-
-Transferir un archivo SQL por FTP no lo ejecuta. Su importación se realiza mediante la herramienta de administración de bases de datos que corresponda al servidor.
+1. Entregar `scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `querybi_ai_pagina` y `db_empresa_demo`.
+2. Confirmar el host, puerto y credenciales que usará PHP para acceder a la base de la plataforma.
+3. Pedir que se cree la cuenta lectora de Tienda Demo con las sentencias comentadas al final del mismo SQL. La sección 6.7 detalla los permisos y la conexión de esa cuenta.
 
 ### Transferencia de la aplicación
 
-1. Comprobar primero el funcionamiento local.
-2. Subir el proyecto conservando `index.php`, `cliente/`, `servidor/` y sus subcarpetas.
-3. Incluir `servidor/configuracion.local.php`, según el procedimiento acordado para el curso.
-4. Conservar los nombres de archivo y sus mayúsculas o minúsculas.
-5. Omitir el directorio interno de Git y los archivos temporales de trabajo.
-6. Entregar el README y el script SQL junto con el código, según las indicaciones del docente.
+1. Comprobar el funcionamiento local.
+2. Subir por FTP `index.php`, `cliente/` y `servidor/` a la carpeta web asignada, conservando la estructura y los nombres exactos. En actualizaciones, conservar las copias de `servidor/configuracion.local.php` y `servidor/lectura.local.php` ya configuradas en el destino.
+3. Configurar en el destino `servidor/configuracion.local.php` con los datos de la plataforma y `servidor/lectura.local.php` con los de Tienda Demo. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
 
 ### Verificación en el destino
 
-- Abrir la raíz del proyecto y comprobar su redirección.
+- Abrir desde otro equipo la URL HTTP o HTTPS asignada por el profesor y comprobar que la raíz del proyecto redirija al inicio.
 - Revisar las cinco páginas públicas y la carga de CSS, JavaScript e imágenes.
 - Ingresar con las cuentas de demostración y comprobar los permisos por rol.
 - Registrar y recuperar una fuente en la base del servidor.
-- Configurar la cuenta lectora y ejecutar una consulta de Tienda Demo para comprobar el resultado y su historial.
+- Ejecutar una consulta de Tienda Demo para comprobar el resultado y su historial. Guardar el resultado como reporte y descargar el CSV.
 - Probar el cierre de sesión.
 - Comprobar las funciones locales desde el navegador utilizado en la demostración.
 
-Los datos locales del navegador de desarrollo no viajan dentro de los archivos enviados por FTP. El navegador del servidor publicado constituye otro origen y mantiene su propio almacenamiento local.
+La URL publicada tiene su propio almacenamiento local en cada navegador. Las preguntas, resultados y reportes persistidos se recuperan de MySQL al ingresar con la cuenta correspondiente.
 
 GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa PHP ni ejecuta el acceso y las operaciones de servidor de esta aplicación.
 
@@ -919,8 +915,8 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 
 | Situación | Qué revisar |
 |---|---|
-| El login muestra servicio no disponible | MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
-| La raíz no abre correctamente | Servidor PHP iniciado desde la carpeta raíz y presencia de `index.php` |
+| El login muestra servicio no disponible | Servicio MySQL o MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
+| La raíz no abre correctamente en XAMPP | Apache iniciado en el panel de XAMPP, puerto HTTP correcto y `index.php` en `C:/xampp/htdocs/querybi-ai/` |
 | El navegador descarga PHP o muestra su código | El servidor utilizado no está procesando PHP |
 | CSS, JavaScript o imágenes no aparecen | Estructura `cliente/assets/`, rutas relativas, nombres exactos y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
