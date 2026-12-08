@@ -4,13 +4,13 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva el prototipo del primer hito y comienza la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes están implementadas. Otras funciones conservan almacenamiento local o resultados preparados.
+El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes, empresas y cuentas están implementadas.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
 ## 1. Estado actual del proyecto
 
-| Componente | Estado técnico del primer hito |
+| Componente | Estado técnico actual |
 |---|---|
 | Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros y Ayuda renovados |
 | Navegación pública | Enlaces, menú móvil y accesos al login |
@@ -19,6 +19,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Inicio y cierre de sesión | Sesiones PHP con cuentas verificadas en MariaDB |
 | Restricción de acceso por rol | Validación en PHP; cuenta, rol y estado de la empresa revisados en cada solicitud protegida |
 | Panel empresarial | Indicadores y actividad correspondientes a los registros locales de la cuenta |
+| Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
 | Preguntas libres | Registro local; quedan con estado Pendiente |
 | Ejemplos internos | Resultados, gráficos y SQL preparados; sujetos a la disponibilidad de la fuente inicial |
@@ -27,8 +28,8 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
 | Esquema | Metadatos leídos desde MariaDB; selección de tablas y campos guardada localmente |
 | Permisos sobre consultas SQL | Aplicación durante la ejecución pendiente; el control de acceso a las páginas por rol sí funciona |
-| Empresas y administradores | Catálogos locales del superadministrador; no modifican las cuentas reales de ingreso |
-| Usuarios empresariales | Catálogo local del administrador; no crea cuentas de acceso en MariaDB |
+| Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
+| Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
 | Mi perfil | Datos de sesión y preferencias locales de presentación |
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
@@ -60,6 +61,7 @@ PHP:
 - Comprueba la identidad, el rol y el estado de la empresa antes de entregar páginas protegidas.
 - Valida, registra y edita fuentes mediante PDO, consultas preparadas y protección CSRF.
 - Restringe las fuentes y sus metadatos a la empresa de la sesión.
+- Registra y edita empresas y cuentas con validaciones del lado servidor, protección CSRF y transacciones para cambios de estado.
 - Genera la navegación y el contexto de las pantallas internas.
 
 Las páginas PHP están dentro de `servidor/`: se procesan allí y entregan HTML al navegador. Su ubicación no impide que formen parte de la interfaz visible.
@@ -71,9 +73,9 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Mecanismo | Uso actual |
 |---|---|
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
-| MariaDB de la plataforma | Cuentas, estado de empresas, fuentes y metadatos registrados |
-| Archivos JavaScript de datos | Conjuntos de ejemplo y catálogos locales iniciales |
-| `localStorage` | Preguntas, historial, reportes, catálogos locales, selección del esquema y preferencias |
+| MariaDB de la plataforma | Empresas, cuentas, fuentes y metadatos registrados |
+| Archivos JavaScript de datos | Conjuntos de ejemplo |
+| `localStorage` | Preguntas, historial, reportes, selección del esquema y preferencias |
 
 `localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
 
@@ -95,13 +97,13 @@ El segundo avance mantiene el backend en PHP con arquitectura cliente-servidor y
 
 Accede al panel general, Empresas, Administradores, Mi perfil y Ayuda. Su función es la gestión de la plataforma; no recibe acceso automático al espacio de análisis ni a la administración interna de las empresas.
 
-Empresas y Administradores son catálogos locales de demostración. Su creación o edición no modifica las tablas de cuentas ni el estado de las empresas en MariaDB.
+Desde Empresas y Administradores, puede registrar y editar organizaciones y cuentas de administrador, y gestionar sus estados en MariaDB.
 
 ### Administrador de empresa
 
 Accede al panel empresarial, Consultas, Ejemplos, Historial, Reportes, Fuentes de datos, Esquema y permisos, Usuarios, Mi perfil y Ayuda.
 
-Las fuentes se gestionan con persistencia y separación por empresa. Los registros de Usuarios son locales, tienen el rol Usuario y se asocian a la empresa de la sesión; todavía no generan cuentas reales de ingreso.
+Las fuentes y las cuentas de Usuario se gestionan con persistencia y separación por empresa. El servidor toma la empresa de la sesión al registrar un usuario.
 
 ### Usuario de empresa
 
@@ -168,7 +170,6 @@ querybi-ai/
                 reportes.js
                 perfil.js
                 esquema.js
-                gestion.js
                 plataforma.js
                 validaciones.js
 
@@ -187,6 +188,7 @@ querybi-ai/
             sesion.php
             base-datos.php
             fuentes.php
+            gestion.php
             navegacion.php
             vista-fuentes.php
             vista-gestion.php
@@ -230,7 +232,7 @@ querybi-ai/
 | `servidor/aplicacion/` | Páginas PHP del espacio empresarial y del perfil |
 | `servidor/administracion/` | Administración de fuentes, esquema y usuarios de empresa |
 | `servidor/plataforma/` | Páginas del superadministrador |
-| `servidor/compartido/` | Sesiones, conexión PDO, operaciones de fuentes y vistas compartidas |
+| `servidor/compartido/` | Sesiones, conexión PDO, gestión de fuentes y cuentas, y vistas compartidas |
 | `servidor/configuracion.local.php` | Configuración única de la conexión de la plataforma |
 
 ### Archivos principales
@@ -240,7 +242,8 @@ querybi-ai/
 - `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes; lectura del esquema registrado.
 - `servidor/compartido/navegacion.php`: encabezado y menú según el rol.
 - `servidor/compartido/vista-fuentes.php`: listado, formulario y detalle de fuentes.
-- `servidor/compartido/vista-gestion.php`: presentación de catálogos administrativos locales.
+- `servidor/compartido/gestion.php`: permisos, validaciones y operaciones de empresas y cuentas.
+- `servidor/compartido/vista-gestion.php`: listados, detalles y formularios de las áreas de gestión.
 - `servidor/compartido/pie-marca.php`: fragmento de marca compartido por el pie del login y de los módulos internos; se inserta dentro del footer existente y conserva sus notas técnicas.
 - `cliente/assets/css/sitio-publico.css`: diseño exclusivo de las cinco páginas públicas principales.
 - `cliente/assets/js/sitio-publico.js`: menú público, ejemplos de Inicio y búsqueda en Ayuda.
@@ -414,7 +417,7 @@ Las cuentas iniciales se insertan mediante el SQL y se leen desde `usuarios`, ju
 
 El usuario no selecciona ni modifica su rol desde el formulario de ingreso.
 
-Crear registros en los catálogos de administradores o usuarios no crea nuevas cuentas de acceso.
+Toda cuenta registrada desde Administradores o Usuarios puede ingresar con su correo y contraseña inicial cuando tanto la cuenta como su empresa están activas.
 
 ## 8. Funcionalidades
 
@@ -548,37 +551,22 @@ Las preguntas todavía se guardan localmente; su persistencia es otro bloque.
 
 ### 8.9. Empresas y administradores
 
-El superadministrador dispone de dos catálogos separados:
-
-- Empresas.
-- Administradores de empresa.
-
-Ambos permiten listar, buscar, filtrar por estado, crear, consultar detalles y editar.
+El superadministrador usa los catálogos de Empresas y Administradores para listar, buscar, filtrar por estado, crear, consultar detalles y editar registros en MariaDB. El panel general consulta sus indicadores desde la base de datos.
 
 Reglas del catálogo:
 
 - No se permiten nombres de empresa duplicados, ignorando mayúsculas y tildes.
-- No se permiten correos duplicados entre administradores.
-- Cada administrador debe estar asociado a una empresa existente.
+- Cada empresa requiere un RUC único de 11 dígitos.
+- El correo de acceso es único en todas las cuentas de la plataforma.
+- La empresa del administrador se asigna al crear la cuenta. La edición actualiza su nombre, correo y estado.
+- La contraseña inicial se almacena como hash bcrypt.
 - Un administrador activo requiere una empresa activa.
 - Para desactivar una empresa deben desactivarse primero sus administradores.
-- La edición conserva el identificador del registro.
-- Se utiliza activación y desactivación, sin eliminación de registros.
-
-Estas reglas afectan al catálogo local. Sus cambios no bloquean sesiones ni modifican las cuentas de ingreso en MariaDB.
+- Las bajas se gestionan mediante desactivación para conservar los registros relacionados. La sesión se invalida al realizar la siguiente solicitud protegida si la cuenta o la empresa están inactivas.
 
 ### 8.10. Usuarios de empresa
 
-El administrador empresarial puede listar, buscar, filtrar, crear, consultar y editar registros de usuarios.
-
-En esta pantalla:
-
-- El rol del registro es Usuario.
-- La empresa se toma del contexto de la sesión.
-- Se rechazan correos duplicados dentro del catálogo de usuarios de esa empresa.
-- No se ofrece la creación de superadministradores ni administradores.
-
-La pantalla está protegida por PHP. Los registros que muestra siguen siendo datos de demostración almacenados en el navegador.
+El administrador empresarial puede listar, buscar, filtrar, crear, consultar, editar y desactivar cuentas de Usuario de su empresa. PHP fija el rol y la empresa de cada cuenta y aplica ambos filtros al consultar o editar un registro. Una cuenta activa puede ingresar con su correo y contraseña inicial.
 
 ### 8.11. Esquema y permisos
 
@@ -692,6 +680,11 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Repetir un nombre de fuente en la misma empresa | Rechazo del duplicado |
 | Consultar una fuente ajena o inexistente | Respuesta que no expone datos de otras empresas |
 | Abrir Esquema de la fuente inicial | Tablas, campos y relaciones registrados disponibles |
+| Registrar una empresa con un RUC válido y después repetir ese RUC | La primera empresa aparece en el panel general y el duplicado se rechaza |
+| Crear un administrador y un usuario e ingresar con las cuentas nuevas | Cada cuenta abre las pantallas autorizadas para su rol |
+| Consultar o editar un usuario ajeno con la sesión de un administrador | Respuesta 404 y registro intacto |
+| Desactivar a un administrador y consultar una pantalla con su sesión anterior | Se requiere ingresar nuevamente |
+| Desactivar una empresa que tiene un administrador activo | El servidor solicita desactivar primero los administradores activos |
 
 Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de prueba, abrir su detalle, verificar el registro en MariaDB y consultarlo en una nueva sesión autorizada. Crear una fuente no carga automáticamente sus metadatos ni prueba la conexión a su base.
 
@@ -703,8 +696,6 @@ Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de 
 | Registrar una pregunta vacía | Mensaje de validación |
 | Abrir un ejemplo interno disponible | Resultados preparados, tabla, gráfico y SQL |
 | Guardar un reporte de ejemplo | Aparece en Reportes y permite exportar CSV |
-| Crear empresa, administrador o usuario desde su catálogo | Registro guardado localmente; las cuentas de ingreso de MariaDB no cambian |
-| Buscar un registro local inexistente | Mensaje sin coincidencias |
 | Guardar selección del esquema y recargar | Se conservan las marcas en el navegador si el almacenamiento está disponible |
 | Restablecer datos desde Mi perfil | Se eliminan los datos locales de esa cuenta, conservando cuentas y fuentes de MariaDB |
 
@@ -722,7 +713,7 @@ Preparar capturas y archivos que documenten:
 - Validaciones y mensajes de los formularios.
 - Historial de Git y forma de ejecución.
 
-Las evidencias deben proceder de la ejecución real. Los ejemplos preparados de consultas y los catálogos locales deben identificarse con su alcance al explicar el producto. El informe y los mockups deben corresponder a las interfaces finales utilizadas en la demostración.
+Las evidencias deben proceder de la ejecución real. Identificar el alcance de los ejemplos preparados de consultas al explicar el producto. El informe y los mockups deben corresponder a las interfaces finales utilizadas en la demostración.
 
 ## 11. Cierre del primer hito y desarrollo posterior
 
@@ -736,8 +727,8 @@ Las evidencias deben proceder de la ejecución real. Los ejemplos preparados de 
 - Completar el informe, ERD, diccionario de datos y propuesta de investigación
   con el alcance y los entregables exigidos por el curso.
 
-La autenticación y las fuentes están conectadas a MariaDB. Los otros catálogos,
-las preguntas, el historial y los reportes conservan el alcance de prototipo local.
+La autenticación, las fuentes, las cuentas y las empresas están conectadas a MariaDB.
+Las preguntas, el historial y los reportes conservan el alcance de prototipo local.
 La selección del esquema también se guarda localmente. Estas limitaciones deben
 explicarse en el informe y en la demostración.
 
@@ -747,18 +738,12 @@ El primer hito requiere al menos un flujo de registro y consulta persistente;
 no exige completar todos los módulos. Las siguientes tareas describen evolución
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
-- Integrar los catálogos de empresas, administradores y usuarios con MariaDB.
 - Guardar preguntas, historial y reportes desde PHP con separación por empresa.
 - Guardar la selección de tablas y campos y aplicarla al ejecutar consultas.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
 - Incorporar resultados y reportes a partir de consultas ejecutadas.
 - Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
-
-Se conserva la arquitectura cliente-servidor para el primer avance, según
-la indicación oral del docente comunicada al grupo. El plan de investigación
-debe proponer desde este hito cómo se evaluará la IA; su integración funcional
-corresponde al segundo avance y su evaluación completa al trabajo final.
 
 ## 12. Trabajo con Git y GitHub
 
@@ -943,8 +928,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
 | Una fuente nueva no muestra esquema | El registro de la fuente no descubre ni importa automáticamente sus metadatos |
 | No aparecen preguntas o reportes en otro equipo | Esos módulos todavía utilizan almacenamiento local del navegador |
-| Un usuario creado en el catálogo no puede ingresar | El catálogo local no crea cuentas de autenticación en MariaDB |
-| Desactivar un registro local no bloquea el acceso | Los catálogos de demostración no actualizan el estado de las cuentas reales |
+| Una cuenta registrada no puede ingresar | Revisar que el correo, la contraseña y los estados de la cuenta y la empresa sean correctos |
 | La recuperación no envía un correo | El envío y el cambio de contraseña todavía no están integrados |
 | Abrir archivos compartidos o de configuración devuelve acceso denegado | Son archivos internos; se utilizan a través de las páginas de la aplicación |
 

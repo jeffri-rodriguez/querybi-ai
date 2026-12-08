@@ -9,9 +9,6 @@
 .estado-activo { color: #105d43; background: var(--verde-claro); }
 .estado-inactivo { color: #8a461a; background: #fff1df; }
 
-dialog { width: min(92%, 560px); max-height: 85vh; overflow-y: auto; padding: 30px; border: 1px solid var(--borde); border-radius: 15px; background: var(--papel); color: var(--tinta); box-shadow: 0 24px 80px rgb(21 55 45 / 18%); }
-dialog::backdrop { background: rgb(14 35 26 / 48%); }
-dialog h2 { margin-top: 0; }
 .acciones-tabla { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .acciones-tabla a { font-size: 12px; font-weight: 600; }
 .detalle-fuente { display: grid; grid-template-columns: minmax(140px, 190px) minmax(0, 1fr); gap: 16px 24px; font-size: 14px; }
@@ -21,5 +18,4 @@ dialog h2 { margin-top: 0; }
 @media (max-width: 600px) {
     .detalle-fuente { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .detalle-fuente dd { margin-bottom: 14px; }
-    dialog { padding: 24px; }
 }

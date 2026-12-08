@@ -39,15 +39,5 @@ const datosDemo = {
             unidad: 'soles',
             sql: "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS ventas\nFROM db_empresa_demo.ventas\nWHERE fecha_venta >= '2024-01-01' AND fecha_venta < '2025-01-01'\nGROUP BY DATE_FORMAT(fecha_venta, '%Y-%m')\nORDER BY mes;"
         }
-    },
-    // Estos catalogos siguen siendo locales; los IDs iniciales coinciden con el SQL.
-    empresas: [
-        { id: '1', nombre: 'Tienda Demo', correo: 'contacto@tienda.test', activo: true }
-    ],
-    administradores: [
-        { id: '2', nombre: 'Administrador Demo', correo: 'admin@tienda.test', empresaId: '1', rol: 'Administrador', activo: true }
-    ],
-    usuarios: [
-        { id: '3', nombre: 'Usuario Demo', correo: 'usuario@tienda.test', empresaId: '1', rol: 'Usuario', activo: true }
-    ]
+    }
 };

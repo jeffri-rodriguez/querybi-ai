@@ -2,6 +2,17 @@
 require_once __DIR__ . '/../compartido/sesion.php';
 
 qbi_requerir(['superadministrador']);
+
+try {
+    $indicadores = qbi_bd()->query(
+        "SELECT (SELECT COUNT(*) FROM empresas) AS empresas,
+                (SELECT COUNT(*) FROM empresas WHERE estado = 'Activo') AS empresas_activas,
+                (SELECT COUNT(*) FROM usuarios WHERE rol = 'administrador') AS administradores"
+    )->fetch();
+} catch (Throwable $error) {
+    qbi_registrar_error_bd($error);
+    qbi_pagina_error(503, 'Servicio no disponible', 'No se pudo cargar el panel general.', 'cliente/index.html');
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -15,7 +26,6 @@ qbi_requerir(['superadministrador']);
     <link rel="stylesheet" href="../../cliente/assets/css/estilos.css">
     <link rel="stylesheet" href="../../cliente/assets/css/aplicacion.css">
 
-    <script src="../../cliente/assets/datos/datos-demo.js" defer></script>
     <script src="../../cliente/assets/js/principal.js" defer></script>
     <script src="../../cliente/assets/js/plataforma.js" defer></script>
 </head>
@@ -36,31 +46,21 @@ qbi_requerir(['superadministrador']);
             </div>
         </div>
 
-        <p class="aviso">
-            Los indicadores corresponden al catálogo de demostración de esta
-            cuenta en este navegador. Sus cambios no crean ni bloquean cuentas
-            de ingreso.
-        </p>
-
         <div class="tres-columnas">
             <section class="tarjeta">
                 <h2>Empresas</h2>
-                <p class="importe" id="cantidad-empresas">0</p>
+                <p class="importe" id="cantidad-empresas"><?= (int) $indicadores['empresas'] ?></p>
                 <a href="empresas.php">Gestionar empresas</a>
             </section>
 
             <section class="tarjeta">
                 <h2>Empresas activas</h2>
-                <p class="importe" id="cantidad-empresas-activas">0</p>
-
-                <p class="texto-secundario">
-                    Estado dentro del catálogo local.
-                </p>
+                <p class="importe" id="cantidad-empresas-activas"><?= (int) $indicadores['empresas_activas'] ?></p>
             </section>
 
             <section class="tarjeta">
                 <h2>Administradores de empresa</h2>
-                <p class="importe" id="cantidad-administradores">0</p>
+                <p class="importe" id="cantidad-administradores"><?= (int) $indicadores['administradores'] ?></p>
                 <a href="administradores.php">Gestionar administradores</a>
             </section>
         </div>
