@@ -22,20 +22,20 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
 | Preguntas libres | Registro persistente por usuario y fuente con estado Pendiente |
-| Ejemplos internos | Historial persistente con resultados, gráficos y SQL preparados |
+| Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado local, vista previa y exportación CSV de ejemplos |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
 | Esquema | Metadatos y permisos de tablas, campos y relaciones guardados en MariaDB por fuente |
-| Permisos sobre consultas SQL | Aplicación durante la ejecución pendiente; el control de acceso a las páginas por rol sí funciona |
+| Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
 | Mi perfil | Datos de sesión y preferencias locales de presentación |
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
-| Conexión efectiva a fuentes empresariales | Pendiente; guardar una fuente registra su configuración |
-| Generación de SQL con IA y validación en el servidor | Pendientes de integración funcional |
-| Ejecución SQL contra la tienda u otras bases empresariales | Pendiente |
+| Conexión efectiva a fuentes empresariales | Tienda Demo con una cuenta lectora configurada en el servidor |
+| Generación de SQL con IA | Pospuesta. Las preguntas libres se registran como pendientes |
+| Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
 El rediseño público no cambia las funciones de los paneles ni añade por sí mismo integración con IA. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
@@ -186,6 +186,7 @@ querybi-ai/
             fuentes.php
             esquema.php
             gestion.php
+            lectura.php
             navegacion.php
             vista-fuentes.php
             vista-gestion.php
@@ -287,7 +288,7 @@ El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho
 | Base | Contenido | Uso actual |
 |---|---|---|
 | `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP utiliza cuentas, estado de empresas, fuentes y metadatos. La persistencia de historial, resultados y reportes aún no está integrada. |
-| `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Se crea como conjunto de prueba; su esquema se registra durante la instalación y sus datos sirven como referencia de los ejemplos. La aplicación todavía no ejecuta consultas sobre sus ventas. |
+| `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
 La plataforma contiene nueve tablas:
 
@@ -312,13 +313,13 @@ La tienda contiene ocho tablas:
 - `ventas`
 - `detalle_ventas`
 
-El SQL precarga una empresa, tres cuentas web, una fuente, metadatos y datos ficticios de la tienda. El historial empieza vacío y se llena al registrar preguntas o abrir ejemplos mediante el formulario. Las tablas `resultados_consulta` y `reportes` siguen disponibles para la incorporación de la ejecución y los reportes persistentes.
+El SQL precarga una empresa, tres cuentas web, una fuente, metadatos y datos ficticios de la tienda. El historial se llena al registrar preguntas o usar los ejemplos. Cada ejecución de lectura satisfactoria guarda sus filas en `resultados_consulta`, incluso cuando la consulta no devuelve filas.
 
 Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de la tienda en la base de la plataforma. En ejecución, la pantalla Esquema lee ese catálogo registrado; no descubre automáticamente una base externa.
 
-El valor inicial `querybi_lector_demo` de la fuente es un dato de catálogo. El script no crea con ese nombre una cuenta del servidor MariaDB ni configura una conexión empresarial efectiva.
+El valor inicial `querybi_lector_demo` identifica la cuenta de lectura que puede crear el administrador de la base usando las sentencias al final del mismo SQL.
 
-### 6.4. Configuración única
+### 6.4. Conexión de la plataforma
 
 Utilizar el archivo existente:
 
@@ -351,7 +352,7 @@ return [
 - `nombre`: base interna de QueryBI; localmente `querybi_ai_pagina`.
 - `usuario` y `clave`: credenciales del servidor de bases de datos, distintas de las cuentas web de demostración.
 
-`nombre` no debe cambiarse a `db_empresa_demo` para realizar las pruebas actuales. La conexión de la plataforma y la futura conexión a una fuente empresarial tienen funciones diferentes.
+`nombre` indica el esquema de la plataforma. La conexión comercial de Tienda Demo se configura por separado.
 
 Los valores incluidos en Git deben corresponder al entorno académico. No incorporar credenciales de servicios reales ajenos al proyecto.
 
@@ -400,6 +401,32 @@ Detener con `Ctrl + C`. Esta alternativa requiere que PHP esté disponible en la
 - Mantener el mismo host y puerto durante las pruebas: `localStorage` depende del origen utilizado.
 - Realizar una recarga forzada cuando se actualicen CSS o JavaScript y el navegador conserve versiones anteriores.
 - MariaDB debe estar disponible al ingresar y al abrir páginas protegidas. Las páginas públicas estáticas no requieren consultar la base.
+
+### 6.8. Habilitar la lectura de Tienda Demo
+
+1. Importar el único `scriptBD_compatible.sql`. Al final del archivo están las sentencias para crear `querybi_lector_demo` y otorgarle `SELECT` sobre las columnas requeridas. El administrador de MySQL o MariaDB ejecuta esas sentencias con una contraseña propia y el origen desde el que se conecta PHP.
+2. Crear `servidor/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
+
+   ```php
+   <?php
+   if (!defined('QBI_SERVIDOR')) {
+       http_response_code(403);
+       exit;
+   }
+
+   return [
+       'host' => '127.0.0.1',
+       'puerto' => 3306,
+       'base' => 'db_empresa_demo',
+       'usuario' => 'querybi_lector_demo',
+       'clave' => 'CONTRASEÑA_DE_LA_CUENTA_LECTORA'
+   ];
+   ```
+
+3. Confirmar que los datos coincidan con los de la fuente Tienda Demo y su referencia `tienda_demo`. Si cambia el motor, host, puerto, base o usuario, actualizar los datos correspondientes y ejecutar la sentencia de enlace del SQL tras verificar la conexión. Al guardar cambios en esos datos, la aplicación desvincula la referencia anterior.
+4. Ingresar con una cuenta de Tienda Demo y abrir **Ejemplos → Ejecutar en Tienda Demo**.
+
+`lectura.local.php` queda excluido de Git. La plataforma conserva la referencia `tienda_demo` en su base, y PHP resuelve la contraseña en el archivo privado del servidor. Los ejemplos preparados están disponibles con la fuente habilitada mientras se prepara la cuenta lectora.
 
 ## 7. Cuentas de prueba
 
@@ -487,26 +514,18 @@ Si no existen fuentes habilitadas, se impide registrar la pregunta hasta dispone
 
 ### 8.5. Ejemplos de consultas
 
-La pantalla Ejemplos permite explorar preguntas preparadas previamente.
+**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `cliente/assets/datos/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
 
-Según el ejemplo seleccionado, muestra:
+El servidor elige el SQL por el identificador del ejemplo y verifica los permisos de las tablas, las columnas y las uniones requeridas para la fuente 1 de la empresa. La ejecución usa la cuenta lectora, una transacción de solo lectura, un límite SQL de 2 segundos y un máximo de 100 filas guardadas. El escenario de productos devuelve hasta cinco.
 
-- La pregunta.
-- Una tabla de resultados.
-- Un gráfico.
-- El SQL de referencia.
-- Un estado sin resultados cuando corresponde.
-
-Los datos y el SQL ya están definidos en el proyecto y coinciden con el esquema y los datos sintéticos del script inicial. Mostrar un ejemplo no implica ejecutar ese SQL contra una base de datos. Si se modifica la tienda, estos resultados preparados no se actualizan automáticamente.
-
-Los ejemplos utilizan la fuente inicial de Tienda Demo con ID `1`. PHP verifica que pertenezca a la empresa de la sesión y esté habilitada antes de registrar el ejemplo. El catálogo de ejemplos se carga desde `cliente/assets/datos/ejemplos.json`.
+El historial registra la validación, el estado y el tiempo de procesamiento. Al reabrir una ejecución se muestran sus filas almacenadas, con un aviso si se alcanzó el límite. Los rechazos y errores conservan un mensaje en el historial.
 
 ### 8.6. Historial y detalle
 
 El historial reúne:
 
 - Preguntas libres pendientes.
-- Consultas de ejemplo.
+- Ejemplos preparados y ejecuciones de lectura.
 
 Permite buscar por pregunta, filtrar por estado, avanzar entre páginas y abrir el detalle. El listado, el detalle y la reapertura de un ejemplo requieren que el registro pertenezca al usuario y a la empresa de la sesión. Los registros previos de demostración que existían solamente en el navegador quedan fuera del historial de la plataforma.
 
@@ -518,7 +537,7 @@ El detalle de un ejemplo permite acceder a su demostración cuando el ejemplo co
 
 Permite guardar reportes a partir de los resultados de ejemplo, revisar su contenido y exportar sus datos en formato CSV.
 
-Los reportes se conservan localmente y no representan información obtenida de una base empresarial real.
+Los reportes todavía se guardan en el navegador. Pueden usar filas preparadas o filas obtenidas de la base sintética de Tienda Demo.
 
 ### 8.8. Fuentes de datos
 
@@ -538,10 +557,7 @@ Guardar configura una fuente; no comprueba la conexión con la base empresarial,
 no ejecuta SQL y no descubre automáticamente su esquema. La habilitación es
 un estado del catálogo, no una prueba de conectividad.
 
-El formulario no solicita contraseñas ni permite asignar referencias de credenciales.
-Si cambian los datos de conexión, se desvincula su referencia de credencial
-para revisarla antes de utilizar la fuente. El esquema registrado no se actualiza
-automáticamente y tendrá que revisarse al integrar su módulo.
+El formulario de fuentes registra la configuración del catálogo. La contraseña de lectura y la referencia se habilitan según el procedimiento de la sección 6.8. El esquema registrado se revisa por separado.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
@@ -576,7 +592,7 @@ Desde **Esquema y permisos** o el detalle de una fuente, el administrador puede 
 - Una fuente deshabilitada permite revisar su esquema. Para editarlo, primero hay que habilitarla en Fuentes de datos.
 - Si el esquema cambia después de abrir el formulario, el servidor muestra los permisos actuales para revisar la selección.
 
-El editor requiere JavaScript para enviar las selecciones. Los permisos se aplicarán a las consultas de lectura al integrar su ejecución.
+El editor requiere JavaScript para enviar las selecciones. El servidor aplica los permisos al ejecutar las consultas predefinidas.
 
 ### 8.12. Perfil y recuperación de acceso
 
@@ -668,6 +684,9 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Registrar una pregunta y abrir otra sesión con la misma cuenta | La pregunta pendiente aparece en el historial y en el panel |
 | Abrir el detalle de una consulta de otra cuenta | Respuesta 404, incluso entre usuarios de la misma empresa |
 | Registrar un ejemplo y recargar su URL | Aparece una sola entrada de ejemplo, con acceso desde el historial |
+| Ejecutar un ejemplo con la cuenta de lectura | Ejemplos muestra las filas de Tienda Demo y el historial conserva la ejecución |
+| Deshabilitar una columna necesaria y ejecutar su ejemplo | El historial registra un rechazo de permisos |
+| Ejecutar el escenario de 2024 | La operación se registra sin filas y se puede reabrir desde el historial |
 
 Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de prueba, abrir su detalle, verificar el registro en MariaDB y consultarlo en una nueva sesión autorizada. Crear una fuente no carga automáticamente sus metadatos ni prueba la conexión a su base.
 
@@ -715,10 +734,8 @@ no exige completar todos los módulos. Las siguientes tareas describen evolució
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
 - Guardar reportes desde PHP con separación por empresa.
-- Aplicar los permisos del esquema durante la ejecución de consultas de lectura.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
-- Incorporar resultados y reportes a partir de consultas ejecutadas.
 - Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
 
 ## 12. Trabajo con Git y GitHub
@@ -885,6 +902,7 @@ Transferir un archivo SQL por FTP no lo ejecuta. Su importación se realiza medi
 - Revisar las cinco páginas públicas y la carga de CSS, JavaScript e imágenes.
 - Ingresar con las cuentas de demostración y comprobar los permisos por rol.
 - Registrar y recuperar una fuente en la base del servidor.
+- Configurar la cuenta lectora y ejecutar una consulta de Tienda Demo para comprobar el resultado y su historial.
 - Probar el cierre de sesión.
 - Comprobar las funciones locales desde el navegador utilizado en la demostración.
 

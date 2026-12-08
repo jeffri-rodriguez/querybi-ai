@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../compartido/sesion.php';
-require_once __DIR__ . '/../compartido/consultas.php';
+require_once __DIR__ . '/../compartido/lectura.php';
 
 qbi_requerir(['administrador', 'usuario']);
 $ruta = 'servidor/aplicacion/ejemplos.php';
@@ -8,20 +8,28 @@ qbi_consultas_permitir(['GET', 'POST'], $ruta);
 $error = '';
 try {
     $ejemplos = qbi_ejemplos_datos();
-    $fuenteDemo = qbi_ejemplos_fuente();
+    $fuenteDemo = qbi_fuentes_buscar(QBI_FUENTE_EJEMPLOS);
+    $lecturaDisponible = qbi_lectura_configuracion($fuenteDemo) !== null;
     $clave = $_GET['ejemplo'] ?? 'mensual';
     $registro = null;
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $clave = $_POST['ejemplo'] ?? null;
-        if (!is_string($clave) || !isset($ejemplos[$clave])) {
+        $accion = $_POST['accion'] ?? 'preparado';
+        if (!is_string($clave) || !isset($ejemplos[$clave]) || !in_array($accion, ['preparado', 'ejecutar'], true)) {
             $error = 'Selecciona un ejemplo disponible.';
         } else {
             $ejemplo = $ejemplos[$clave];
-            $id = qbi_consultas_guardar(QBI_FUENTE_EJEMPLOS, $ejemplo['pregunta'], $ejemplo);
-            if ($id !== null) {
-                qbi_redirigir($ruta . '?consulta=' . $id);
+            try {
+                $id = $accion === 'ejecutar'
+                    ? qbi_lectura_ejecutar($ejemplo)
+                    : qbi_consultas_guardar(QBI_FUENTE_EJEMPLOS, $ejemplo['pregunta'], $ejemplo);
+                if ($id !== null) {
+                    qbi_redirigir($ruta . '?consulta=' . $id);
+                }
+                $error = 'Tienda Demo no está habilitada para tu empresa.';
+            } catch (DomainException $rechazo) {
+                $error = $rechazo->getMessage();
             }
-            $error = 'Tienda Demo no está habilitada para tu empresa.';
         }
         http_response_code(422);
     } elseif (array_key_exists('consulta', $_GET)) {
@@ -32,9 +40,14 @@ try {
         }
     }
     $clave = is_string($clave) && isset($ejemplos[$clave]) ? $clave : 'mensual';
+    $resultado = null;
+    if ($registro) {
+        $resultado = $registro['estado_validacion'] === 'No aplica'
+            ? $ejemplos[$clave] : qbi_lectura_resultado($registro, $ejemplos[$clave]);
+    }
     $datosEjemplo = [
         'preguntas' => array_map(static fn(array $item): string => $item['pregunta'], $ejemplos),
-        'resultado' => $registro ? $ejemplos[$clave] : null,
+        'resultado' => $resultado,
         'consulta' => $registro ? (string) $registro['id'] : null
     ];
 } catch (Throwable $fallo) {
@@ -75,8 +88,8 @@ try {
                 </a>
                 <div class="cabecera-seccion">
                     <div>
-                        <h1>Explora ejemplos preparados.</h1>
-                        <p class="texto-secundario">Prueba uno de los escenarios preparados para esta demostración.</p>
+                        <h1>Consultas de Tienda Demo</h1>
+                        <p class="texto-secundario">Elige un escenario predefinido con datos sintéticos.</p>
                     </div>
                 </div>
                 <section class="tarjeta">
@@ -84,7 +97,7 @@ try {
                     <?php if ($error !== ''): ?>
                         <p class="mensaje error" role="alert"><?= qbi_texto($error) ?></p>
                     <?php endif; ?>
-                    <?php if ($fuenteDemo): ?>
+                    <?php if ($fuenteDemo && $fuenteDemo['habilitada']): ?>
                         <form id="form-consulta" action="ejemplos.php" method="post">
                             <input type="hidden" name="token" value="<?= qbi_texto(qbi_token()) ?>">
                             <div class="campo">
@@ -99,18 +112,25 @@ try {
                                 <label for="pregunta">Pregunta del ejemplo</label>
                                 <textarea id="pregunta" readonly><?= qbi_texto($ejemplos[$clave]['pregunta']) ?></textarea>
                             </div>
-                            <button id="boton-consultar" class="boton" type="submit">Consultar ejemplo</button>
+                            <div class="acciones">
+                                <?php if ($lecturaDisponible): ?>
+                                    <button class="boton" type="submit" name="accion" value="ejecutar">Ejecutar en Tienda Demo</button>
+                                <?php endif; ?>
+                                <button id="boton-consultar" class="boton boton-secundario" type="submit" name="accion" value="preparado">Ver ejemplo preparado</button>
+                            </div>
                         </form>
+                        <?php if (!$lecturaDisponible): ?>
+                            <p class="texto-secundario">La ejecución estará disponible al configurar la conexión de lectura del servidor.</p>
+                        <?php endif; ?>
                     <?php else: ?>
                         <p class="aviso">Tienda Demo no está habilitada para tu empresa.</p>
                     <?php endif; ?>
                     <?php if ($registro): ?>
                         <p><a href="detalle-consulta.php?consulta=<?= (int) $registro['id'] ?>">Ver registro en el historial</a></p>
+                        <?php if ($registro['mensaje_error']): ?>
+                            <p class="mensaje error" role="alert"><?= qbi_texto($registro['mensaje_error']) ?></p>
+                        <?php endif; ?>
                     <?php endif; ?>
-                    <p class="texto-secundario">
-                        Las tablas, gráficos y SQL son ejemplos preparados.
-                        No se utiliza IA ni se ejecuta SQL.
-                    </p>
                     <p id="estado-consulta" class="mensaje" role="status" hidden></p>
                 </section>
                 <section id="resultados" class="tarjeta espacio-superior" hidden>
@@ -133,7 +153,7 @@ try {
                         <pre class="sql">
                             <code id="codigo-sql"></code>
                         </pre>
-                        <p>Consulta de referencia, sin ejecución.</p>
+                        <p id="tipo-sql"></p>
                         <button id="copiar-sql" class="boton boton-secundario" type="button">Copiar SQL</button>
                     </section>
                     <p id="mensaje-reporte" class="mensaje" role="status" hidden></p>

@@ -503,11 +503,17 @@ FROM (
 WHERE @qbi_cargar_plataforma;
 
 INSERT INTO fuentes_datos
-(id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,descripcion)
-SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'db_empresa_demo', 'querybi_lector_demo', 'Fuente sintetica preparada para consultas futuras. Esta version registra su configuracion, pero no abre una conexion de lectura a la tienda.'
+(id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,referencia_credencial,descripcion)
+SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'db_empresa_demo', 'querybi_lector_demo',
+       'tienda_demo', 'Fuente sintetica para las consultas de lectura predefinidas.'
 WHERE @qbi_cargar_plataforma;
--- usuario_db es un dato del catalogo; no crea un usuario del servidor MySQL/MariaDB.
--- referencia_credencial queda NULL hasta implementar y configurar la conexion externa.
+
+-- Enlazar la configuracion de lectura en instalaciones con la fuente original.
+UPDATE fuentes_datos
+SET referencia_credencial = 'tienda_demo'
+WHERE id = 1 AND empresa_id = 1 AND referencia_credencial IS NULL
+  AND host = '127.0.0.1' AND puerto = 3306
+  AND nombre_bd = 'db_empresa_demo' AND usuario_db = 'querybi_lector_demo';
 
 -- Estos metadatos se registran durante la instalacion usando INFORMATION_SCHEMA.
 -- No se almacenan filas comerciales en las tablas de metadatos.
@@ -615,3 +621,15 @@ SELECT 'reportes',COUNT(*) FROM querybi_ai_pagina.reportes;
 -- Restaurar la configuracion general de la sesion usada para importar.
 SET SESSION sql_mode = @QUERYBI_SQL_MODE_ANTERIOR;
 SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
+
+-- Cuenta de lectura opcional para Tienda Demo.
+-- Ejecutar estas sentencias como administrador de la BD despues de la importacion.
+-- Elegir una clave propia y guardarla en servidor/lectura.local.php, fuera de Git.
+-- Si PHP se conecta desde otro equipo, autorizar ese origen en lugar de localhost.
+-- CREATE USER 'querybi_lector_demo'@'localhost' IDENTIFIED BY 'REEMPLAZAR_CLAVE';
+-- GRANT SELECT (id, fecha_venta, total_importe, cliente_id) ON db_empresa_demo.ventas TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, ciudad) ON db_empresa_demo.clientes TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, nombre_producto) ON db_empresa_demo.productos TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (venta_id, producto_id, cantidad) ON db_empresa_demo.detalle_ventas TO 'querybi_lector_demo'@'localhost';
+-- Si la conexion usa otros datos, verificar y autorizar la fuente 1 antes de enlazarla:
+-- UPDATE querybi_ai_pagina.fuentes_datos SET referencia_credencial = 'tienda_demo' WHERE id = 1 AND empresa_id = 1;

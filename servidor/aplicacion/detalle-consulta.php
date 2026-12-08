@@ -9,6 +9,7 @@ try {
     $fila = qbi_consultas_abrir($_GET['consulta'] ?? null);
     $esEjemplo = $fila['tipo'] === 'ejemplo';
     $ejemploDisponible = $esEjemplo && isset(qbi_ejemplos_datos()[$fila['ejemplo_clave'] ?? '']);
+    $esEjecucion = $esEjemplo && $fila['estado_validacion'] !== 'No aplica';
 } catch (Throwable $error) {
     qbi_registrar_error_bd($error);
     qbi_pagina_error(503, 'Servicio no disponible', 'No se pudo cargar la consulta.', $ruta);
@@ -49,17 +50,25 @@ if ($guardada) {
             <div class="dos-columnas">
                 <div><h3>Fuente</h3><p><?= qbi_texto($fila['fuente']) ?></p></div>
                 <div><h3>Fecha</h3><p><?= qbi_consultas_fecha($fila['fecha_consulta']) ?></p></div>
-                <div><h3>Tipo</h3><p><?= $esEjemplo ? 'Ejemplo' : 'Pregunta propia' ?></p></div>
+                <div><h3>Tipo</h3><p><?= $esEjecucion ? 'Consulta de lectura' : ($esEjemplo ? 'Ejemplo preparado' : 'Pregunta propia') ?></p></div>
                 <div><h3>Estado</h3><p><?= qbi_texto(qbi_consultas_etiqueta_estado($fila)) ?></p></div>
+                <?php if ($esEjecucion): ?>
+                    <div><h3>Validación</h3><p><?= qbi_texto($fila['estado_validacion']) ?></p></div>
+                    <?php if ($fila['duracion_ms'] !== null): ?>
+                        <div><h3>Tiempo de procesamiento</h3><p><?= (int) $fila['duracion_ms'] ?> ms</p></div>
+                    <?php endif; ?>
+                <?php endif; ?>
             </div>
-            <?php if ($esEjemplo): ?>
+            <?php if ($esEjecucion && $fila['mensaje_error']): ?>
+                <p class="aviso"><?= qbi_texto($fila['mensaje_error']) ?></p>
+            <?php elseif ($esEjemplo && !$esEjecucion): ?>
                 <p class="aviso"><?= $ejemploDisponible ? 'Este registro corresponde a un ejemplo preparado con datos ficticios.' : 'El ejemplo asociado a este registro ya no está disponible.' ?></p>
             <?php elseif ($fila['estado'] === 'Pendiente'): ?>
                 <p class="aviso">Tu pregunta está guardada y espera procesamiento.</p>
             <?php endif; ?>
             <div class="acciones">
                 <?php if ($ejemploDisponible): ?>
-                    <a href="ejemplos.php?consulta=<?= $id ?>" class="boton">Ver ejemplo preparado</a>
+                    <a href="ejemplos.php?consulta=<?= $id ?>" class="boton"><?= $esEjecucion ? 'Ver ejecución' : 'Ver ejemplo preparado' ?></a>
                 <?php endif; ?>
                 <a href="consultas.php" class="boton boton-secundario">Nueva pregunta</a>
             </div>

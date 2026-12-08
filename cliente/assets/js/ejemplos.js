@@ -27,20 +27,30 @@ function cambiarVista(id, enfocar = false) {
 function mostrarResultado(ejemplo) {
     resultadoActual = ejemplo;
     document.getElementById('mensaje-reporte').hidden = true;
-    if (ejemplo.filas.length === 0) {
+    const sinFilas = ejemplo.filas.length === 0;
+    if (sinFilas && !ejemplo.ejecutado) {
         seccionResultados.hidden = true;
         QBI.mensaje('estado-consulta', 'No hay registros para 2024 en esta demostración. Prueba otro ejemplo.');
         return;
     }
     seccionResultados.hidden = false;
     document.getElementById('titulo-resultado').textContent = ejemplo.titulo;
-    const total = ejemplo.filas.reduce(function (suma, fila) { return suma + fila[1]; }, 0);
+    document.getElementById('guardar-reporte').disabled = sinFilas;
+    const total = ejemplo.filas.reduce(function (suma, fila) { return suma + Number(fila[1]); }, 0);
     document.getElementById('total-resultado').textContent = ejemplo.unidad === 'soles' ? QBI.moneda(total) : QBI.numero(total) + ' unidades';
     QBI.tabla(document.getElementById('tabla'), ejemplo.columnas, ejemplo.filas, ejemplo.titulo);
     dibujarGrafico(document.getElementById('grafico'), ejemplo.filas, ejemplo.unidad);
     document.getElementById('codigo-sql').textContent = ejemplo.sql;
+    document.getElementById('tipo-sql').textContent = ejemplo.ejecutado
+        ? 'Consulta ejecutada en Tienda Demo.' : 'SQL de referencia del ejemplo preparado.';
     cambiarVista('tabla');
-    QBI.mensaje('estado-consulta', 'Resultado preparado registrado en el historial.');
+    let mensaje = 'Resultado preparado registrado en el historial.';
+    if (ejemplo.ejecutado) {
+        mensaje = sinFilas ? 'Consulta ejecutada sin filas. El resultado quedó guardado.'
+            : 'Consulta ejecutada. El resultado quedó guardado en el historial.';
+        if (ejemplo.truncado) mensaje += ' Se alcanzó el límite de filas.';
+    }
+    QBI.mensaje('estado-consulta', mensaje);
 }
 
 const tabs = ['tabla', 'grafico', 'sql'];
@@ -74,7 +84,7 @@ document.getElementById('guardar-reporte').addEventListener('click', function ()
 document.getElementById('copiar-sql').addEventListener('click', async function () {
     try {
         await navigator.clipboard.writeText(resultadoActual.sql);
-        QBI.mensaje('mensaje-reporte', 'SQL de ejemplo copiado.');
+        QBI.mensaje('mensaje-reporte', 'SQL copiado.');
     } catch (error) {
         const rango = document.createRange();
         rango.selectNodeContents(document.getElementById('codigo-sql'));

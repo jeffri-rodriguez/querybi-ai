@@ -25,7 +25,8 @@ if (!defined('QBI_SERVIDOR') || !isset($registros, $leyenda, $vacio)) {
                     <tr>
                         <td class="pregunta-registrada"><?= qbi_texto($registro['pregunta_usuario']) ?></td>
                         <td><?= qbi_texto($registro['fuente']) ?></td>
-                        <td><?= $registro['tipo'] === 'ejemplo' ? 'Ejemplo' : 'Pregunta' ?></td>
+                        <td><?= $registro['tipo'] === 'ejemplo'
+                            ? ($registro['estado_validacion'] === 'No aplica' ? 'Ejemplo' : 'Lectura') : 'Pregunta' ?></td>
                         <td><?= qbi_texto(qbi_consultas_etiqueta_estado($registro)) ?></td>
                         <td><?= qbi_consultas_fecha($registro['fecha_consulta']) ?></td>
                         <td><a href="detalle-consulta.php?consulta=<?= (int) $registro['id'] ?>">Ver detalle</a></td>

@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </section>
         <section class="tarjeta espacio-superior">
             <h2>Explorar resultados de ejemplo</h2>
-            <p>Recorre tablas, gráficos y SQL preparados con datos ficticios.</p>
+            <p>Revisa ejemplos preparados o ejecuta consultas de lectura sobre Tienda Demo.</p>
             <a href="ejemplos.php" class="boton boton-secundario">Abrir ejemplos</a>
         </section>
     </main>

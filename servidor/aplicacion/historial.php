@@ -29,9 +29,9 @@ try {
             'Ejemplo listo' => 'Completada', 'Ejemplo sin resultados' => 'Sin resultados', default => $estado
         };
         if (in_array($estado, ['Ejemplo listo', 'Ejemplo sin resultados'], true)) {
-            $alcance .= " AND h.tipo = 'ejemplo'";
+            $alcance .= " AND h.tipo = 'ejemplo' AND h.estado_validacion = 'No aplica'";
         } elseif (in_array($estado, ['Completada', 'Sin resultados'], true)) {
-            $alcance .= " AND h.tipo = 'pregunta'";
+            $alcance .= " AND (h.tipo <> 'ejemplo' OR h.estado_validacion <> 'No aplica')";
         }
     }
     $consulta = qbi_bd()->prepare("SELECT COUNT(*) $alcance");

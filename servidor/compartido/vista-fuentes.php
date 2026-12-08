@@ -90,7 +90,7 @@ $v = $vistaFuentes;
                     <div class="campo"><label for="descripcion">Descripción (opcional)</label>
                         <textarea id="descripcion" name="descripcion" maxlength="400"><?= qbi_texto($v['datos']['descripcion'] ?? '') ?></textarea></div>
                     <p><label><input type="checkbox" name="habilitada" value="1"<?= $v['datos']['habilitada'] ? ' checked' : '' ?>> Habilitar fuente en el catálogo</label></p>
-                    <p class="texto-secundario">Las contraseñas de conexión se configurarán en el servidor. Cambiar la conexión no actualiza el esquema registrado.</p>
+                    <p class="texto-secundario">Los cambios de conexión requieren revisar en el servidor las credenciales y el esquema registrado.</p>
                     <div class="acciones"><button class="boton" type="submit">Guardar fuente</button><a href="fuentes.php">Cancelar</a></div>
                 </form>
             </section>

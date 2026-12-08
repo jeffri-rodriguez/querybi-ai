@@ -28,16 +28,16 @@ function qbi_consultas_permitir(array $metodos, string $ruta): void
     }
 }
 
-function qbi_consultas_guardar(int $fuente, string $pregunta, ?array $ejemplo = null): ?int
+function qbi_consultas_guardar(int $fuente, string $pregunta, ?array $ejemplo = null, ?array $ejecucion = null): ?int
 {
     $usuario = qbi_usuario();
     $esEjemplo = $ejemplo !== null;
     $bd = qbi_bd();
     $sql = "INSERT INTO historial_consultas
         (empresa_id, usuario_id, fuente_id, pregunta_usuario, tipo, ejemplo_clave, estado,
-         estado_validacion, fecha_finalizacion)
+         estado_validacion, sql_generado, mensaje_error, duracion_ms, fecha_finalizacion)
         SELECT f.empresa_id, u.id, f.id, :pregunta, :tipo, :ejemplo, :estado,
-               :validacion, " . ($esEjemplo ? 'CURRENT_TIMESTAMP' : 'NULL') . "
+               :validacion, :sql, :mensaje, :duracion, " . ($esEjemplo ? 'CURRENT_TIMESTAMP' : 'NULL') . "
         FROM fuentes_datos f
         JOIN empresas e ON e.id = f.empresa_id AND e.estado = 'Activo'
         JOIN usuarios u ON u.empresa_id = f.empresa_id AND u.id = :usuario
@@ -47,8 +47,10 @@ function qbi_consultas_guardar(int $fuente, string $pregunta, ?array $ejemplo = 
     $consulta->execute([
         'pregunta' => $pregunta, 'tipo' => $esEjemplo ? 'ejemplo' : 'pregunta',
         'ejemplo' => $ejemplo['id'] ?? null,
-        'estado' => $esEjemplo ? ($ejemplo['filas'] ? 'Completada' : 'Sin resultados') : 'Pendiente',
-        'validacion' => $esEjemplo ? 'No aplica' : 'Pendiente',
+        'estado' => $ejecucion['estado'] ?? ($esEjemplo ? ($ejemplo['filas'] ? 'Completada' : 'Sin resultados') : 'Pendiente'),
+        'validacion' => $ejecucion['validacion'] ?? ($esEjemplo ? 'No aplica' : 'Pendiente'),
+        'sql' => $ejecucion['sql'] ?? null, 'mensaje' => $ejecucion['mensaje'] ?? null,
+        'duracion' => $ejecucion['duracion'] ?? null,
         'usuario' => $usuario['id'], 'fuente' => $esEjemplo ? QBI_FUENTE_EJEMPLOS : $fuente,
         'empresa' => $usuario['empresa_id']
     ]);
@@ -69,7 +71,7 @@ function qbi_consultas_alcance(): array
 function qbi_consultas_listar(string $alcance, array $parametros, int $limite, int $offset = 0): array
 {
     $consulta = qbi_bd()->prepare(
-        "SELECT h.id, h.pregunta_usuario, h.tipo, h.estado, h.fecha_consulta, f.nombre_conexion AS fuente
+        "SELECT h.id, h.pregunta_usuario, h.tipo, h.estado, h.estado_validacion, h.fecha_consulta, f.nombre_conexion AS fuente
          $alcance ORDER BY h.fecha_consulta DESC, h.id DESC LIMIT $limite OFFSET $offset"
     );
     $consulta->execute($parametros);
@@ -84,7 +86,8 @@ function qbi_consultas_abrir($valor, string $volver = 'servidor/aplicacion/histo
     }
     [$alcance, $parametros] = qbi_consultas_alcance();
     $consulta = qbi_bd()->prepare(
-        'SELECT h.id, h.pregunta_usuario, h.tipo, h.ejemplo_clave, h.estado,
+        'SELECT h.id, h.pregunta_usuario, h.tipo, h.ejemplo_clave, h.estado, h.estado_validacion,
+                h.sql_generado, h.mensaje_error, h.duracion_ms,
                 h.fecha_consulta, f.nombre_conexion AS fuente ' . $alcance . ' AND h.id = :id'
     );
     $consulta->execute($parametros + ['id' => $id]);
@@ -97,7 +100,7 @@ function qbi_consultas_abrir($valor, string $volver = 'servidor/aplicacion/histo
 
 function qbi_consultas_etiqueta_estado(array $fila): string
 {
-    if ($fila['tipo'] === 'ejemplo') {
+    if ($fila['tipo'] === 'ejemplo' && $fila['estado_validacion'] === 'No aplica') {
         return match ($fila['estado']) {
             'Completada' => 'Ejemplo listo',
             'Sin resultados' => 'Ejemplo sin resultados',
@@ -119,14 +122,4 @@ function qbi_ejemplos_datos(): array
         throw new RuntimeException('Faltan los datos de los ejemplos.');
     }
     return json_decode(file_get_contents($ruta), true, 32, JSON_THROW_ON_ERROR);
-}
-
-function qbi_ejemplos_fuente(): ?array
-{
-    $consulta = qbi_bd()->prepare(
-        "SELECT id, nombre_conexion AS nombre FROM fuentes_datos
-         WHERE id = :id AND empresa_id = :empresa AND habilitada = 1"
-    );
-    $consulta->execute(['id' => QBI_FUENTE_EJEMPLOS, 'empresa' => qbi_usuario()['empresa_id']]);
-    return $consulta->fetch() ?: null;
 }
