@@ -134,12 +134,12 @@ $cuenta = qbi_usuario();
             <h2>Restablecer mi demostración</h2>
 
             <p>
-                Restablece los reportes de ejemplo y las preferencias de esta cuenta
-                en el navegador.
+                Restablece las preferencias y los datos de demostración de esta cuenta
+                guardados en el navegador.
             </p>
 
             <p class="texto-secundario">
-                El historial y los demás registros de MariaDB se conservan.
+                Los reportes y el historial guardados en la plataforma se conservan.
             </p>
 
             <button

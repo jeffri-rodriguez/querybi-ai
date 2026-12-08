@@ -42,13 +42,20 @@ try {
     $clave = is_string($clave) && isset($ejemplos[$clave]) ? $clave : 'mensual';
     $resultado = null;
     if ($registro) {
-        $resultado = $registro['estado_validacion'] === 'No aplica'
-            ? $ejemplos[$clave] : qbi_lectura_resultado($registro, $ejemplos[$clave]);
+        if ($registro['estado_validacion'] === 'No aplica') {
+            $resultado = $ejemplos[$clave];
+            $guardado = qbi_resultados_buscar((int) $registro['id']);
+            if ($guardado !== null) {
+                $resultado['columnas'] = $guardado['columnas'];
+                $resultado['filas'] = $guardado['filas'];
+            }
+        } else {
+            $resultado = qbi_lectura_resultado($registro, $ejemplos[$clave]);
+        }
     }
     $datosEjemplo = [
         'preguntas' => array_map(static fn(array $item): string => $item['pregunta'], $ejemplos),
-        'resultado' => $resultado,
-        'consulta' => $registro ? (string) $registro['id'] : null
+        'resultado' => $resultado
     ];
 } catch (Throwable $fallo) {
     qbi_registrar_error_bd($fallo);
@@ -140,7 +147,14 @@ try {
                             <h2 id="titulo-resultado"></h2>
                             <p id="total-resultado" class="importe"></p>
                         </div>
-                        <button id="guardar-reporte" class="boton boton-secundario" type="button">Guardar reporte</button>
+                        <?php if ($registro && !empty($resultado['filas'])): ?>
+                            <form action="reportes.php" method="post">
+                                <input type="hidden" name="token" value="<?= qbi_texto(qbi_token()) ?>">
+                                <input type="hidden" name="accion" value="guardar">
+                                <input type="hidden" name="consulta" value="<?= (int) $registro['id'] ?>">
+                                <button id="guardar-reporte" class="boton boton-secundario" type="submit">Guardar reporte</button>
+                            </form>
+                        <?php endif; ?>
                     </div>
                     <div class="opciones-resultado" role="tablist" aria-label="Presentación del resultado">
                         <button id="tab-tabla" role="tab" aria-selected="true" aria-controls="tabla" type="button">Tabla</button>
@@ -156,7 +170,7 @@ try {
                         <p id="tipo-sql"></p>
                         <button id="copiar-sql" class="boton boton-secundario" type="button">Copiar SQL</button>
                     </section>
-                    <p id="mensaje-reporte" class="mensaje" role="status" hidden></p>
+                    <p id="mensaje-sql" class="mensaje" role="status" hidden></p>
                 </section>
             </main>
         </div>

@@ -8,7 +8,10 @@ qbi_consultas_permitir(['GET'], $ruta);
 try {
     [$alcance, $parametros] = qbi_consultas_alcance();
     $consulta = qbi_bd()->prepare(
-        "SELECT COUNT(*) AS total, COALESCE(SUM(h.tipo = 'pregunta' AND h.estado = 'Pendiente'), 0) AS pendientes $alcance"
+        "SELECT COUNT(*) AS total,
+                COALESCE(SUM(h.tipo = 'pregunta' AND h.estado = 'Pendiente'), 0) AS pendientes,
+                COALESCE(SUM(EXISTS (SELECT 1 FROM reportes r WHERE r.consulta_id = h.id)), 0) AS reportes
+         $alcance"
     );
     $consulta->execute($parametros);
     $indicadores = $consulta->fetch();
@@ -61,8 +64,8 @@ $vacio = 'Todavía no tienes consultas. Registra una pregunta o explora un ejemp
                 <a href="historial.php?estado=Pendiente">Ver preguntas pendientes</a>
             </section>
             <section class="tarjeta">
-                <h2>Reportes de ejemplo</h2>
-                <p id="cantidad-reportes" class="importe">0</p>
+                <h2>Reportes</h2>
+                <p id="cantidad-reportes" class="importe"><?= (int) $indicadores['reportes'] ?></p>
                 <a href="reportes.php">Abrir reportes</a>
             </section>
         </div>

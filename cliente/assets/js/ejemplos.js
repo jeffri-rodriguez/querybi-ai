@@ -2,7 +2,6 @@ const configuracion = window.QBI_EJEMPLO;
 const selectorEjemplo = document.getElementById('ejemplo');
 const seccionResultados = document.getElementById('resultados');
 let resultadoActual = configuracion.resultado;
-const consultaActual = configuracion.consulta;
 
 if (selectorEjemplo) {
     selectorEjemplo.addEventListener('change', function () {
@@ -26,7 +25,7 @@ function cambiarVista(id, enfocar = false) {
 
 function mostrarResultado(ejemplo) {
     resultadoActual = ejemplo;
-    document.getElementById('mensaje-reporte').hidden = true;
+    document.getElementById('mensaje-sql').hidden = true;
     const sinFilas = ejemplo.filas.length === 0;
     if (sinFilas && !ejemplo.ejecutado) {
         seccionResultados.hidden = true;
@@ -35,7 +34,6 @@ function mostrarResultado(ejemplo) {
     }
     seccionResultados.hidden = false;
     document.getElementById('titulo-resultado').textContent = ejemplo.titulo;
-    document.getElementById('guardar-reporte').disabled = sinFilas;
     const total = ejemplo.filas.reduce(function (suma, fila) { return suma + Number(fila[1]); }, 0);
     document.getElementById('total-resultado').textContent = ejemplo.unidad === 'soles' ? QBI.moneda(total) : QBI.numero(total) + ' unidades';
     QBI.tabla(document.getElementById('tabla'), ejemplo.columnas, ejemplo.filas, ejemplo.titulo);
@@ -69,29 +67,17 @@ tabs.forEach(function (nombre, indice) {
     });
 });
 
-document.getElementById('guardar-reporte').addEventListener('click', function () {
-    if (!resultadoActual || !resultadoActual.filas.length) return;
-    const reportes = QBI.reportes();
-    if (reportes.some(function (reporte) { return reporte.consultaId === consultaActual; })) {
-        QBI.mensaje('mensaje-reporte', 'Esta consulta ya está guardada en Reportes.');
-        return;
-    }
-    reportes.unshift({ id: QBI.crearId(), consultaId: consultaActual, fecha: new Date().toISOString(), datos: JSON.parse(JSON.stringify(resultadoActual)) });
-    const guardado = QBI.guardarLista('reportes', reportes);
-    QBI.mensaje('mensaje-reporte', guardado ? 'Reporte guardado en este navegador. Puedes abrirlo desde Reportes.' : 'No se pudo guardar el reporte entre páginas.');
-});
-
 document.getElementById('copiar-sql').addEventListener('click', async function () {
     try {
         await navigator.clipboard.writeText(resultadoActual.sql);
-        QBI.mensaje('mensaje-reporte', 'SQL copiado.');
+        QBI.mensaje('mensaje-sql', 'SQL copiado.');
     } catch (error) {
         const rango = document.createRange();
         rango.selectNodeContents(document.getElementById('codigo-sql'));
         const seleccion = window.getSelection();
         seleccion.removeAllRanges();
         seleccion.addRange(rango);
-        QBI.mensaje('mensaje-reporte', 'El navegador no permite copiar automáticamente. El texto está seleccionado: usa Ctrl+C o Cmd+C.');
+        QBI.mensaje('mensaje-sql', 'El navegador no permite copiar automáticamente. El texto está seleccionado: usa Ctrl+C o Cmd+C.');
     }
 });
 

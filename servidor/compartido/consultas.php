@@ -123,3 +123,36 @@ function qbi_ejemplos_datos(): array
     }
     return json_decode(file_get_contents($ruta), true, 32, JSON_THROW_ON_ERROR);
 }
+
+function qbi_resultados_guardar(PDO $bd, int $id, array $columnas, array $filas, bool $truncado = false): void
+{
+    $consulta = $bd->prepare(
+        'INSERT INTO resultados_consulta (consulta_id, columnas, filas, filas_guardadas, truncado)
+         VALUES (:id, :columnas, :filas, :total, :truncado)'
+    );
+    $consulta->execute([
+        'id' => $id, 'columnas' => json_encode($columnas, JSON_THROW_ON_ERROR),
+        'filas' => json_encode($filas, JSON_THROW_ON_ERROR), 'total' => count($filas),
+        'truncado' => (int) $truncado
+    ]);
+}
+
+function qbi_resultados_buscar(int $id): ?array
+{
+    $consulta = qbi_bd()->prepare(
+        'SELECT r.columnas, r.filas, r.filas_guardadas, r.truncado
+         FROM resultados_consulta r JOIN historial_consultas h ON h.id = r.consulta_id
+         WHERE r.consulta_id = :id AND h.empresa_id = :empresa AND h.usuario_id = :usuario'
+    );
+    $cuenta = qbi_usuario();
+    $consulta->execute(['id' => $id, 'empresa' => $cuenta['empresa_id'], 'usuario' => $cuenta['id']]);
+    $resultado = $consulta->fetch();
+    return $resultado ? qbi_resultados_decodificar($resultado) : null;
+}
+
+function qbi_resultados_decodificar(array $fila): array
+{
+    $fila['columnas'] = json_decode($fila['columnas'], true, 32, JSON_THROW_ON_ERROR);
+    $fila['filas'] = json_decode($fila['filas'], true, 32, JSON_THROW_ON_ERROR);
+    return $fila;
+}

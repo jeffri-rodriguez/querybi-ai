@@ -194,16 +194,9 @@ function qbi_lectura_ejecutar(array $ejemplo): int
         }
         if ($filas !== null) {
             $truncado = count($filas) > QBI_MAX_FILAS_LECTURA;
-            $filas = array_slice($filas, 0, QBI_MAX_FILAS_LECTURA);
-            $consulta = $bd->prepare(
-                'INSERT INTO resultados_consulta (consulta_id, columnas, filas, filas_guardadas, truncado)
-                 VALUES (:id, :columnas, :filas, :total, :truncado)'
+            qbi_resultados_guardar(
+                $bd, $id, $ejemplo['columnas'], array_slice($filas, 0, QBI_MAX_FILAS_LECTURA), $truncado
             );
-            $consulta->execute([
-                'id' => $id, 'columnas' => json_encode($ejemplo['columnas'], JSON_THROW_ON_ERROR),
-                'filas' => json_encode($filas, JSON_THROW_ON_ERROR), 'total' => count($filas),
-                'truncado' => (int) $truncado
-            ]);
         }
         $bd->commit();
         return $id;
@@ -220,20 +213,13 @@ function qbi_lectura_resultado(array $registro, array $ejemplo): ?array
     if (!in_array($registro['estado'], ['Completada', 'Sin resultados'], true)) {
         return null;
     }
-    $consulta = qbi_bd()->prepare(
-        'SELECT r.columnas, r.filas, r.truncado
-         FROM resultados_consulta r JOIN historial_consultas h ON h.id = r.consulta_id
-         WHERE r.consulta_id = :id AND h.empresa_id = :empresa AND h.usuario_id = :usuario'
-    );
-    $usuario = qbi_usuario();
-    $consulta->execute(['id' => $registro['id'], 'empresa' => $usuario['empresa_id'], 'usuario' => $usuario['id']]);
-    $resultado = $consulta->fetch();
+    $resultado = qbi_resultados_buscar((int) $registro['id']);
     if (!$resultado) {
         return null;
     }
     return array_replace($ejemplo, [
-        'columnas' => json_decode($resultado['columnas'], true, 32, JSON_THROW_ON_ERROR),
-        'filas' => json_decode($resultado['filas'], true, 32, JSON_THROW_ON_ERROR),
+        'columnas' => $resultado['columnas'],
+        'filas' => $resultado['filas'],
         'sql' => $registro['sql_generado'], 'ejecutado' => true,
         'truncado' => (bool) $resultado['truncado']
     ]);

@@ -18,13 +18,13 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
 | Inicio y cierre de sesión | Sesiones PHP con cuentas verificadas en MariaDB |
 | Restricción de acceso por rol | Validación en PHP; cuenta, rol y estado de la empresa revisados en cada solicitud protegida |
-| Panel empresarial | Consultas y actividad del usuario desde la base de datos. Contador local de reportes de ejemplo |
+| Panel empresarial | Consultas, reportes y actividad del usuario desde la base de datos |
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
 | Preguntas libres | Registro persistente por usuario y fuente con estado Pendiente |
 | Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
-| Reportes | Guardado local, vista previa y exportación CSV de ejemplos |
+| Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
 | Esquema | Metadatos y permisos de tablas, campos y relaciones guardados en MariaDB por fuente |
 | Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
@@ -49,7 +49,7 @@ El navegador:
 
 - Muestra el HTML y los estilos CSS.
 - Ejecuta JavaScript para menús, formularios, filtros, gráficos y búsqueda de ayuda.
-- Mantiene en `localStorage` los registros de los módulos que todavía son locales.
+- Mantiene en `localStorage` las preferencias de presentación.
 - Presenta los resultados preparados de demostración.
 
 ### Servidor
@@ -73,9 +73,9 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Mecanismo | Uso actual |
 |---|---|
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
-| Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos y consultas |
+| Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos, consultas, resultados y reportes |
 | Archivo JSON de ejemplos | Preguntas, resultados y SQL preparados |
-| `localStorage` | Reportes de ejemplo y preferencias |
+| `localStorage` | Preferencias de presentación |
 
 `localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
 
@@ -187,6 +187,7 @@ querybi-ai/
             esquema.php
             gestion.php
             lectura.php
+            reportes.php
             navegacion.php
             vista-fuentes.php
             vista-gestion.php
@@ -287,7 +288,7 @@ El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho
 
 | Base | Contenido | Uso actual |
 |---|---|---|
-| `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP utiliza cuentas, estado de empresas, fuentes y metadatos. La persistencia de historial, resultados y reportes aún no está integrada. |
+| `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
 | `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
 La plataforma contiene nueve tablas:
@@ -491,11 +492,11 @@ Muestra:
 
 - Cantidad de registros del historial.
 - Cantidad de preguntas pendientes.
-- Cantidad de reportes de ejemplo guardados.
+- Cantidad de reportes guardados.
 - Actividad reciente.
 - Accesos a preguntas y ejemplos.
 
-El panel consulta la cantidad de preguntas, los pendientes y la actividad reciente de la cuenta desde la base de datos. Los reportes de demostración todavía se cuentan en el navegador.
+El panel consulta los indicadores y la actividad reciente de la cuenta desde la base de datos.
 
 ### 8.4. Preguntas libres
 
@@ -535,9 +536,11 @@ El detalle de un ejemplo permite acceder a su demostración cuando el ejemplo co
 
 ### 8.7. Reportes
 
-Permite guardar reportes a partir de los resultados de ejemplo, revisar su contenido y exportar sus datos en formato CSV.
+Desde un resultado de Tienda Demo con filas, elegir **Guardar reporte**. Cada consulta tiene un solo reporte. Si está guardado, el servidor abre ese mismo reporte. Los ejemplos preparados conservan una copia de sus filas cuando se guarda el reporte por primera vez.
 
-Los reportes todavía se guardan en el navegador. Pueden usar filas preparadas o filas obtenidas de la base sintética de Tienda Demo.
+En **Reportes**, el propietario puede ver la tabla y el gráfico, editar el título y la descripción, descargar un CSV en UTF-8 o eliminar el reporte. La descarga usa las filas guardadas de la consulta original. Eliminar el reporte conserva la consulta y su resultado.
+
+La vista, la descarga y los cambios requieren que el reporte pertenezca al usuario y a la empresa de la sesión. Los reportes antiguos de demostración que solo existían en el navegador quedan fuera del listado de la plataforma.
 
 ### 8.8. Fuentes de datos
 
@@ -687,6 +690,10 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Ejecutar un ejemplo con la cuenta de lectura | Ejemplos muestra las filas de Tienda Demo y el historial conserva la ejecución |
 | Deshabilitar una columna necesaria y ejecutar su ejemplo | El historial registra un rechazo de permisos |
 | Ejecutar el escenario de 2024 | La operación se registra sin filas y se puede reabrir desde el historial |
+| Guardar dos veces el reporte de un resultado con filas | Se abre el mismo reporte y aparece una sola vez en el panel |
+| Reabrir un reporte desde otra sesión con la misma cuenta | El reporte conserva su título y filas. El CSV coincide con la vista previa |
+| Intentar abrir o descargar un reporte de otra cuenta | El servidor devuelve 404 |
+| Eliminar un reporte y volver a la consulta original | La consulta y sus filas guardadas permanecen en el historial |
 
 Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de prueba, abrir su detalle, verificar el registro en MariaDB y consultarlo en una nueva sesión autorizada. Crear una fuente no carga automáticamente sus metadatos ni prueba la conexión a su base.
 
@@ -694,8 +701,7 @@ Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de 
 
 | Prueba | Resultado esperado |
 |---|---|
-| Guardar un reporte de ejemplo | Aparece en Reportes y permite exportar CSV |
-| Restablecer datos desde Mi perfil | Se limpian los reportes de ejemplo y preferencias del navegador. El historial de la base de datos permanece disponible |
+| Restablecer datos desde Mi perfil | Se limpian las preferencias locales. Los reportes y el historial de la plataforma permanecen disponibles |
 
 Revisar también validaciones, cancelación de formularios, enlaces de retorno, consola y solicitudes de recursos en el navegador.
 
@@ -725,7 +731,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 - Completar el informe, ERD, diccionario de datos y propuesta de investigación
   con el alcance y los entregables exigidos por el curso.
 
-La autenticación, las fuentes, los permisos del esquema, las cuentas, las empresas y el historial están conectados a la base de datos. Los reportes de ejemplo todavía se guardan en el navegador.
+La autenticación, las fuentes, los permisos del esquema, las cuentas, las empresas, el historial y los reportes están conectados a la base de datos.
 
 ### Desarrollo posterior según la priorización de hitos
 
@@ -733,7 +739,6 @@ El primer hito requiere al menos un flujo de registro y consulta persistente;
 no exige completar todos los módulos. Las siguientes tareas describen evolución
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
-- Guardar reportes desde PHP con separación por empresa.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
 - Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
@@ -921,7 +926,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
 | El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
 | Una fuente nueva no muestra esquema | El registro de la fuente no descubre ni importa automáticamente sus metadatos |
-| No aparecen preguntas o reportes en otro equipo | Esos módulos todavía utilizan almacenamiento local del navegador |
+| No aparecen preguntas o reportes en otro equipo | Confirmar que se accedió a la misma instalación y con la misma cuenta |
 | Una cuenta registrada no puede ingresar | Revisar que el correo, la contraseña y los estados de la cuenta y la empresa sean correctos |
 | La recuperación no envía un correo | El envío y el cambio de contraseña todavía no están integrados |
 | Abrir archivos compartidos o de configuración devuelve acceso denegado | Son archivos internos; se utilizan a través de las páginas de la aplicación |
