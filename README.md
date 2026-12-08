@@ -4,7 +4,7 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-Este repositorio corresponde al primer hito. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes están implementadas. Otras funciones conservan almacenamiento local o resultados preparados.
+El repositorio conserva el prototipo del primer hito y comienza la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes están implementadas. Otras funciones conservan almacenamiento local o resultados preparados.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
@@ -87,7 +87,7 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 - MariaDB 10.4.32, utilizado en el entorno XAMPP del proyecto.
 - Git y GitHub para el control de versiones y la integración del código.
 
-La versión del primer hito se ejecuta sin un framework de aplicación y no requiere instalar dependencias mediante npm o Composer. Laravel/MVC se contempla para el segundo avance.
+El segundo avance mantiene el backend en PHP con arquitectura cliente-servidor y se ejecuta sin dependencias de npm o Composer. La integración con IA se pospone.
 
 ## 4. Roles y acceso
 
@@ -134,7 +134,7 @@ querybi-ai/
     index.php
     README.md
     .gitignore
-    QueryBI_AI_hito1_XAMPP.sql
+    scriptBD_compatible.sql
 
     cliente/
         index.html
@@ -261,15 +261,25 @@ querybi-ai/
 
 ### 6.2. Preparar las bases de datos
 
-1. Iniciar el módulo MySQL de XAMPP, que en este entorno ejecuta MariaDB.
-2. Abrir phpMyAdmin.
-3. Si las dos bases todavía no existen, importar `scriptBD.sql` desde el nivel del servidor.
-4. Comprobar que aparecen `querybi_ai_pagina` y `db_empresa_demo`.
-5. Revisar las tablas, las cuentas iniciales, la fuente y los metadatos creados por el script.
+Iniciar el módulo MySQL de XAMPP, que en este entorno ejecuta MariaDB, y abrir phpMyAdmin. En **Inicio → Importar**, seleccionar `scriptBD_compatible.sql` en formato SQL y codificación UTF-8. Este archivo incluye la instalación y la actualización de las dos bases de datos.
 
-El script es de instalación inicial. Crea las bases y tablas; no es una migración ni está diseñado para ejecutarse repetidamente. No contiene instrucciones de borrado de las bases existentes.
+#### Instalación nueva
 
-**Si las bases ya están creadas, continuar con la configuración y omitir la importación.** Actualizar el archivo SQL del repositorio no modifica automáticamente una base ya instalada ni elimina los registros que tenía.
+El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+
+#### Actualización desde el primer avance
+
+1. Exportar una copia de `querybi_ai_pagina` antes de actualizar.
+2. Revisar si alguna empresa tiene un RUC pendiente o con formato incorrecto. Completar el RUC que corresponde a cada registro. Para la empresa ficticia precargada con RUC `NULL`, dejar que lo asigne la migración.
+
+   ```sql
+   SELECT id, nombre_empresa
+   FROM querybi_ai_pagina.empresas
+   WHERE ruc IS NULL OR ruc NOT REGEXP '^[0-9]{11}$';
+   ```
+
+3. Importar el mismo `scriptBD_compatible.sql` en una sola sesión. La actualización asigna `00000000001` exclusivamente a la empresa ficticia precargada si todavía tiene el RUC vacío (`NULL`). Reservar ese valor para la demostración. Si la importación devuelve un error, corregir su causa antes de repetirla.
+4. Verificar que `ruc` indique `IS_NULLABLE = NO` y que aparezcan `tipo_dato`, `pregunta_usuario`, `sql_generado` y `fecha_consulta`. Los esquemas con datos conservan sus registros al volver a importar el archivo.
 
 ### 6.3. Qué contiene y cómo se utiliza cada base
 
@@ -744,7 +754,6 @@ pendiente del producto y no una lista de requisitos obligatorios del primer hito
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
 - Incorporar resultados y reportes a partir de consultas ejecutadas.
 - Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
-- Adaptar la aplicación a Laravel/MVC para el segundo hito.
 
 Se conserva la arquitectura cliente-servidor para el primer avance, según
 la indicación oral del docente comunicada al grupo. El plan de investigación
@@ -893,7 +902,7 @@ El servidor del profesor debe procesar PHP, permitir sesiones y disponer de un m
 
 ### Preparación de datos
 
-1. Entregar `QueryBI_AI_hito1_XAMPP.sql` al profesor para crear las dos bases en una instalación nueva.
+1. Entregar `scriptBD_compatible.sql`, que incluye las dos bases y se importa siguiendo la sección 6.2.
 2. Confirmar los nombres de las bases y las credenciales de conexión que se utilizarán en ese servidor.
 3. Si los nombres difieren de los locales, mantener coherencia en todas las referencias del SQL, las consultas de metadatos, la configuración de la plataforma y los datos del catálogo de fuentes.
 4. Ajustar `servidor/configuracion.local.php` con el host, puerto, base de la plataforma, usuario y contraseña asignados.
@@ -931,7 +940,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | El navegador descarga PHP o muestra su código | El servidor utilizado no está procesando PHP |
 | CSS, JavaScript o imágenes no aparecen | Estructura `cliente/assets/`, rutas relativas, nombres exactos y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
-| El SQL informa que una base o tabla ya existe | Se está intentando reimportar un script de instalación inicial |
+| El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
 | Una fuente nueva no muestra esquema | El registro de la fuente no descubre ni importa automáticamente sus metadatos |
 | No aparecen preguntas o reportes en otro equipo | Esos módulos todavía utilizan almacenamiento local del navegador |
 | Un usuario creado en el catálogo no puede ingresar | El catálogo local no crea cuentas de autenticación en MariaDB |
