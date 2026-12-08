@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS historial_consultas (
     fuente_id INT UNSIGNED NOT NULL,
     pregunta_usuario VARCHAR(1000) NOT NULL,
     tipo ENUM('pregunta','ejemplo') NOT NULL DEFAULT 'pregunta',
+    ejemplo_clave VARCHAR(32) NULL,
     sql_generado TEXT NULL,
     estado ENUM('Pendiente','Completada','Sin resultados','Rechazada','Error') NOT NULL DEFAULT 'Pendiente',
     estado_validacion ENUM('Pendiente','Valida','Rechazada','No aplica') NOT NULL DEFAULT 'Pendiente',
@@ -272,6 +273,15 @@ SET @qbi_ddl = IF(EXISTS (
     '(sql_generado IS NOT NULL AND CHAR_LENGTH(TRIM(sql_generado)) > 0))',
     ', ADD CONSTRAINT ck_historial_fechas_hito2 CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fecha_consulta)' */
 ), 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+-- Identifica el ejemplo preparado que se puede reabrir desde el historial.
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'ejemplo_clave'
+), 'DO 0', 'ALTER TABLE historial_consultas ADD COLUMN ejemplo_clave VARCHAR(32) NULL AFTER tipo');
 PREPARE qbi_migracion FROM @qbi_ddl;
 EXECUTE qbi_migracion;
 DEALLOCATE PREPARE qbi_migracion;
@@ -533,18 +543,17 @@ ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION;
 
 -- Sin actividad operativa precargada:
 -- historial_consultas, resultados_consulta y reportes permanecen vacios.
--- Los registros del navegador no se sincronizan con estas tablas por ahora
 COMMIT;
 
 -- 5. COMPROBACIONES DE INSTALACION Y ACTUALIZACION.
--- Deben aparecer las cinco columnas y el RUC debe mostrar IS_NULLABLE = NO.
+-- Deben aparecer las seis columnas y el RUC debe mostrar IS_NULLABLE = NO.
 SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE
 FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA = 'querybi_ai_pagina'
   AND (TABLE_NAME, COLUMN_NAME) IN (
       ('empresas', 'ruc'), ('esquema_columnas', 'tipo_dato'),
       ('historial_consultas', 'pregunta_usuario'), ('historial_consultas', 'sql_generado'),
-      ('historial_consultas', 'fecha_consulta')
+      ('historial_consultas', 'fecha_consulta'), ('historial_consultas', 'ejemplo_clave')
   )
 ORDER BY TABLE_NAME, ORDINAL_POSITION;
 

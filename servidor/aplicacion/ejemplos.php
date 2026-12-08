@@ -1,6 +1,46 @@
 <?php
 require_once __DIR__ . '/../compartido/sesion.php';
+require_once __DIR__ . '/../compartido/consultas.php';
+
 qbi_requerir(['administrador', 'usuario']);
+$ruta = 'servidor/aplicacion/ejemplos.php';
+qbi_consultas_permitir(['GET', 'POST'], $ruta);
+$error = '';
+try {
+    $ejemplos = qbi_ejemplos_datos();
+    $fuenteDemo = qbi_ejemplos_fuente();
+    $clave = $_GET['ejemplo'] ?? 'mensual';
+    $registro = null;
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $clave = $_POST['ejemplo'] ?? null;
+        if (!is_string($clave) || !isset($ejemplos[$clave])) {
+            $error = 'Selecciona un ejemplo disponible.';
+        } else {
+            $ejemplo = $ejemplos[$clave];
+            $id = qbi_consultas_guardar(QBI_FUENTE_EJEMPLOS, $ejemplo['pregunta'], $ejemplo);
+            if ($id !== null) {
+                qbi_redirigir($ruta . '?consulta=' . $id);
+            }
+            $error = 'Tienda Demo no está habilitada para tu empresa.';
+        }
+        http_response_code(422);
+    } elseif (array_key_exists('consulta', $_GET)) {
+        $registro = qbi_consultas_abrir($_GET['consulta'], $ruta);
+        $clave = $registro['ejemplo_clave'] ?? '';
+        if ($registro['tipo'] !== 'ejemplo' || !isset($ejemplos[$clave])) {
+            qbi_pagina_error(404, 'Ejemplo no disponible', 'El registro no tiene un ejemplo para abrir.', $ruta);
+        }
+    }
+    $clave = is_string($clave) && isset($ejemplos[$clave]) ? $clave : 'mensual';
+    $datosEjemplo = [
+        'preguntas' => array_map(static fn(array $item): string => $item['pregunta'], $ejemplos),
+        'resultado' => $registro ? $ejemplos[$clave] : null,
+        'consulta' => $registro ? (string) $registro['id'] : null
+    ];
+} catch (Throwable $fallo) {
+    qbi_registrar_error_bd($fallo);
+    qbi_pagina_error(503, 'Servicio no disponible', 'No se pudo cargar o guardar el ejemplo.', 'servidor/aplicacion/historial.php');
+}
 ?>
 
 <!DOCTYPE html>
@@ -14,18 +54,20 @@ qbi_requerir(['administrador', 'usuario']);
         <link rel="stylesheet" href="../../cliente/assets/css/estilos.css">
         <link rel="stylesheet" href="../../cliente/assets/css/aplicacion.css">
         <link rel="stylesheet" href="../../cliente/assets/css/consultas.css">
-        <script src="../../cliente/assets/datos/datos-demo.js" defer></script>
         <script src="../../cliente/assets/js/principal.js" defer></script>
-        <script src="../../cliente/assets/js/validaciones.js" defer></script>
         <script src="../../cliente/assets/js/graficos.js" defer></script>
         <script src="../../cliente/assets/js/ejemplos.js" defer></script>
     </head>
     <body>
         <noscript>
-            <p class="aviso">Activa JavaScript para usar las consultas de ejemplo, los filtros y los formularios. Los enlaces de navegación siguen disponibles.</p>
+            <p class="aviso">Activa JavaScript para ver las tablas y gráficos de ejemplo.</p>
         </noscript>
         <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
         <?php require __DIR__ . '/../compartido/navegacion.php'; ?>
+        <script>
+            window.QBI_EJEMPLO = <?= json_encode($datosEjemplo,
+                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+        </script>
             <main id="contenido" class="contenido-app">
                 <span class="rotulo">Demostración / Tienda Demo</span>
                 <a href="consultas.php">
@@ -39,30 +81,32 @@ qbi_requerir(['administrador', 'usuario']);
                 </div>
                 <section class="tarjeta">
                     <h2>Pregunta del ejemplo</h2>
-                    <form id="form-consulta" action="#">
-                        <div class="dos-columnas">
+                    <?php if ($error !== ''): ?>
+                        <p class="mensaje error" role="alert"><?= qbi_texto($error) ?></p>
+                    <?php endif; ?>
+                    <?php if ($fuenteDemo): ?>
+                        <form id="form-consulta" action="ejemplos.php" method="post">
+                            <input type="hidden" name="token" value="<?= qbi_texto(qbi_token()) ?>">
                             <div class="campo">
-                                <label for="fuente">Fuente de datos</label>
-                                <select id="fuente">
-                                    <option value="1">Tienda Demo</option>
+                                <label for="ejemplo">Ejemplo de <?= qbi_texto($fuenteDemo['nombre']) ?></label>
+                                <select id="ejemplo" name="ejemplo" required>
+                                    <?php foreach ($ejemplos as $id => $ejemplo): ?>
+                                        <option value="<?= qbi_texto($id) ?>"<?= $id === $clave ? ' selected' : '' ?>><?= qbi_texto($ejemplo['nombre']) ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                             <div class="campo">
-                                <label for="ejemplo">Elegir ejemplo</label>
-                                <select id="ejemplo">
-                                    <option value="mensual">Ventas mensuales</option>
-                                    <option value="productos">Productos más vendidos</option>
-                                    <option value="ciudades">Ventas por ciudad</option>
-                                    <option value="vacio">Ventas de 2024 (sin registros)</option>
-                                </select>
+                                <label for="pregunta">Pregunta del ejemplo</label>
+                                <textarea id="pregunta" readonly><?= qbi_texto($ejemplos[$clave]['pregunta']) ?></textarea>
                             </div>
-                        </div>
-                        <div class="campo">
-                            <label for="pregunta">¿Qué deseas conocer?</label>
-                            <textarea id="pregunta" readonly></textarea>
-                        </div>
-                        <button id="boton-consultar" class="boton" type="submit">Consultar ejemplo →</button>
-                    </form>
+                            <button id="boton-consultar" class="boton" type="submit">Consultar ejemplo</button>
+                        </form>
+                    <?php else: ?>
+                        <p class="aviso">Tienda Demo no está habilitada para tu empresa.</p>
+                    <?php endif; ?>
+                    <?php if ($registro): ?>
+                        <p><a href="detalle-consulta.php?consulta=<?= (int) $registro['id'] ?>">Ver registro en el historial</a></p>
+                    <?php endif; ?>
                     <p class="texto-secundario">
                         Las tablas, gráficos y SQL son ejemplos preparados.
                         No se utiliza IA ni se ejecuta SQL.
@@ -98,7 +142,6 @@ qbi_requerir(['administrador', 'usuario']);
         </div>
         <footer class="pie">
             <?php require dirname(__DIR__) . '/compartido/pie-marca.php'; ?>
-            <small>Datos ficticios · Acceso y fuentes en MariaDB · Ejemplos sin IA · Los cambios locales no se comparten con otros usuarios.</small>
         </footer>
     </body>
 </html>

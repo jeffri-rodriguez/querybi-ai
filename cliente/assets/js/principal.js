@@ -103,13 +103,6 @@ const QBI = {
         contenedor.append(marco);
     },
 
-    enlace: function (texto, destino) {
-        const enlace = document.createElement('a');
-        enlace.textContent = texto;
-        enlace.href = destino;
-        return enlace;
-    },
-
     boton: function (texto, accion) {
         const boton = document.createElement('button');
         boton.type = 'button';
@@ -117,42 +110,6 @@ const QBI = {
         boton.textContent = texto;
         boton.addEventListener('click', accion);
         return boton;
-    },
-
-    historial: function () {
-        const datos = this.leer('historial', []);
-
-        if (!Array.isArray(datos)) return [];
-
-        return datos.filter(function (consulta) {
-            return consulta
-                && typeof consulta.id === 'string'
-                && typeof consulta.pregunta === 'string';
-        }).map(function (consulta) {
-            const ejemplo =
-                consulta.tipo === 'ejemplo'
-                || Boolean(consulta.ejemploId);
-
-            const sinResultados =
-                consulta.estado === 'Sin resultados'
-                || consulta.estado === 'Ejemplo sin resultados';
-
-            return {
-                ...consulta,
-                tipo: ejemplo ? 'ejemplo' : 'pregunta',
-                fuenteId: consulta.fuenteId
-                    || (ejemplo ? 'tienda' : ''),
-                fuenteNombre: consulta.fuenteNombre
-                    || (ejemplo ? 'Tienda Demo' : 'Sin fuente'),
-                estado: ejemplo
-                    ? (
-                        sinResultados
-                            ? 'Ejemplo sin resultados'
-                            : 'Ejemplo listo'
-                    )
-                    : (consulta.estado || 'Pendiente')
-            };
-        });
     },
 
     reportes: function () {
@@ -202,12 +159,6 @@ const QBI = {
         };
     },
 
-    fuentes: function () {
-        return Array.isArray(window.QBI_FUENTES)
-            ? JSON.parse(JSON.stringify(window.QBI_FUENTES))
-            : [];
-    },
-
     // Escapa las celdas y neutraliza fórmulas al abrir CSV en una hoja de cálculo.
     crearCSV: function (columnas, filas) {
         return [columnas].concat(filas).map(function (fila) {
@@ -251,9 +202,5 @@ document.addEventListener('DOMContentLoaded', function () {
             boton.setAttribute('aria-expanded', String(!cerrado));
         });
         document.querySelector('.encabezado-app').append(boton);
-    }
-    const portada = document.getElementById('grafico-portada');
-    if (portada) {
-        dibujarGrafico(portada, datosDemo.ejemplos.mensual.filas, 'soles');
     }
 });

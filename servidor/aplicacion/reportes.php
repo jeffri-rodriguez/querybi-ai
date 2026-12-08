@@ -14,9 +14,7 @@ qbi_requerir(['administrador', 'usuario']);
         <link rel="stylesheet" href="../../cliente/assets/css/estilos.css">
         <link rel="stylesheet" href="../../cliente/assets/css/aplicacion.css">
         <link rel="stylesheet" href="../../cliente/assets/css/consultas.css">
-        <script src="../../cliente/assets/datos/datos-demo.js" defer></script>
         <script src="../../cliente/assets/js/principal.js" defer></script>
-        <script src="../../cliente/assets/js/validaciones.js" defer></script>
         <script src="../../cliente/assets/js/graficos.js" defer></script>
         <script src="../../cliente/assets/js/reportes.js" defer></script>
     </head>

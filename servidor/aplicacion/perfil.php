@@ -134,16 +134,12 @@ $cuenta = qbi_usuario();
             <h2>Restablecer mi demostración</h2>
 
             <p>
-                Elimina los registros locales de esta cuenta:
-                preguntas, historial, reportes, catálogos,
-                selecciones de esquema y preferencias.
-                Los datos de otras cuentas se conservan.
+                Restablece los reportes de ejemplo y las preferencias de esta cuenta
+                en el navegador.
             </p>
 
             <p class="texto-secundario">
-                Se recuperan los valores iniciales.
-                Tu sesión y tus credenciales no cambian.
-                Las fuentes guardadas en MariaDB se conservan.
+                El historial y los demás registros de MariaDB se conservan.
             </p>
 
             <button

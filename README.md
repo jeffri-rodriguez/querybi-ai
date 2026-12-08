@@ -4,7 +4,7 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes, empresas y cuentas están implementadas.
+El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
@@ -18,12 +18,12 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
 | Inicio y cierre de sesión | Sesiones PHP con cuentas verificadas en MariaDB |
 | Restricción de acceso por rol | Validación en PHP; cuenta, rol y estado de la empresa revisados en cada solicitud protegida |
-| Panel empresarial | Indicadores y actividad correspondientes a los registros locales de la cuenta |
+| Panel empresarial | Consultas y actividad del usuario desde la base de datos. Contador local de reportes de ejemplo |
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
-| Preguntas libres | Registro local; quedan con estado Pendiente |
-| Ejemplos internos | Resultados, gráficos y SQL preparados; sujetos a la disponibilidad de la fuente inicial |
-| Historial y detalle | Almacenamiento local en el navegador |
+| Preguntas libres | Registro persistente por usuario y fuente con estado Pendiente |
+| Ejemplos internos | Historial persistente con resultados, gráficos y SQL preparados |
+| Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado local, vista previa y exportación CSV de ejemplos |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
 | Esquema | Metadatos y permisos de tablas, campos y relaciones guardados en MariaDB por fuente |
@@ -73,9 +73,9 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Mecanismo | Uso actual |
 |---|---|
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
-| MariaDB de la plataforma | Empresas, cuentas, fuentes y metadatos registrados |
-| Archivos JavaScript de datos | Conjuntos de ejemplo |
-| `localStorage` | Preguntas, historial, reportes y preferencias |
+| Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos y consultas |
+| Archivo JSON de ejemplos | Preguntas, resultados y SQL preparados |
+| `localStorage` | Reportes de ejemplo y preferencias |
 
 `localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
 
@@ -162,19 +162,15 @@ querybi-ai/
                 sitio-publico.js
                 principal.js
                 panel.js
-                consultas.js
-                detalle-consulta.js
                 ejemplos.js
                 graficos.js
-                historial.js
                 reportes.js
                 perfil.js
                 esquema.js
                 plataforma.js
-                validaciones.js
 
             datos/
-                datos-demo.js
+                ejemplos.json
 
             imagenes/
                 logo.svg
@@ -186,12 +182,14 @@ querybi-ai/
         compartido/
             sesion.php
             base-datos.php
+            consultas.php
             fuentes.php
             esquema.php
             gestion.php
             navegacion.php
             vista-fuentes.php
             vista-gestion.php
+            tabla-consultas.php
             pie-marca.php
 
         acceso/
@@ -270,7 +268,7 @@ Iniciar el módulo MySQL de XAMPP, que en este entorno ejecuta MariaDB, y abrir 
 
 El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
 
-#### Actualización desde el primer avance
+#### Actualización de una instalación existente
 
 1. Exportar una copia de `querybi_ai_pagina` antes de actualizar.
 2. Revisar si alguna empresa tiene un RUC pendiente o con formato incorrecto. Completar el RUC que corresponde a cada registro. Para la empresa ficticia precargada con RUC `NULL`, dejar que lo asigne la migración.
@@ -282,7 +280,7 @@ El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho
    ```
 
 3. Importar el mismo `scriptBD_compatible.sql` en una sola sesión. La actualización asigna `00000000001` exclusivamente a la empresa ficticia precargada si todavía tiene el RUC vacío (`NULL`). Reservar ese valor para la demostración. Si la importación devuelve un error, corregir su causa antes de repetirla.
-4. Verificar que `ruc` indique `IS_NULLABLE = NO` y que aparezcan `tipo_dato`, `pregunta_usuario`, `sql_generado` y `fecha_consulta`. Los esquemas con datos conservan sus registros al volver a importar el archivo.
+4. Verificar que `ruc` indique `IS_NULLABLE = NO` y que aparezcan `tipo_dato`, `pregunta_usuario`, `sql_generado`, `fecha_consulta` y `ejemplo_clave`. Reimportar el mismo archivo actualiza una instalación previa del segundo avance y conserva su historial.
 
 ### 6.3. Qué contiene y cómo se utiliza cada base
 
@@ -314,7 +312,7 @@ La tienda contiene ocho tablas:
 - `ventas`
 - `detalle_ventas`
 
-El SQL actualizado precarga una empresa, tres cuentas web, una fuente, metadatos del esquema y datos ficticios de la tienda. En una instalación nueva, `historial_consultas`, `resultados_consulta` y `reportes` quedan vacías: las acciones de esos módulos todavía se conservan en el navegador.
+El SQL precarga una empresa, tres cuentas web, una fuente, metadatos y datos ficticios de la tienda. El historial empieza vacío y se llena al registrar preguntas o abrir ejemplos mediante el formulario. Las tablas `resultados_consulta` y `reportes` siguen disponibles para la incorporación de la ejecución y los reportes persistentes.
 
 Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de la tienda en la base de la plataforma. En ejecución, la pantalla Esquema lee ese catálogo registrado; no descubre automáticamente una base externa.
 
@@ -470,7 +468,7 @@ Muestra:
 - Actividad reciente.
 - Accesos a preguntas y ejemplos.
 
-Los indicadores corresponden a los datos locales de la cuenta que está utilizando el navegador.
+El panel consulta la cantidad de preguntas, los pendientes y la actividad reciente de la cuenta desde la base de datos. Los reportes de demostración todavía se cuentan en el navegador.
 
 ### 8.4. Preguntas libres
 
@@ -481,7 +479,7 @@ La pantalla Consultas permite:
 3. Guardarla.
 4. Abrir su detalle.
 
-La pregunta queda con estado Pendiente.
+El servidor registra la pregunta con estado Pendiente, asociado al usuario autenticado, su empresa y la fuente elegida. Si la fuente es ajena o está deshabilitada, rechaza el registro.
 
 Actualmente no se interpreta mediante IA, no se convierte automáticamente a SQL y no produce resultados empresariales.
 
@@ -501,7 +499,7 @@ Según el ejemplo seleccionado, muestra:
 
 Los datos y el SQL ya están definidos en el proyecto y coinciden con el esquema y los datos sintéticos del script inicial. Mostrar un ejemplo no implica ejecutar ese SQL contra una base de datos. Si se modifica la tienda, estos resultados preparados no se actualizan automáticamente.
 
-Los ejemplos utilizan la fuente inicial con ID `1`, incluida en el SQL. El catálogo recibido desde PHP debe contenerla y mostrarla habilitada para la empresa de la sesión. Otra fuente registrada no sustituye automáticamente a Tienda Demo en estos ejemplos.
+Los ejemplos utilizan la fuente inicial de Tienda Demo con ID `1`. PHP verifica que pertenezca a la empresa de la sesión y esté habilitada antes de registrar el ejemplo. El catálogo de ejemplos se carga desde `cliente/assets/datos/ejemplos.json`.
 
 ### 8.6. Historial y detalle
 
@@ -510,7 +508,7 @@ El historial reúne:
 - Preguntas libres pendientes.
 - Consultas de ejemplo.
 
-Permite revisar el tipo de registro, la fuente, el estado y la fecha, y acceder a su detalle.
+Permite buscar por pregunta, filtrar por estado, avanzar entre páginas y abrir el detalle. El listado, el detalle y la reapertura de un ejemplo requieren que el registro pertenezca al usuario y a la empresa de la sesión. Los registros previos de demostración que existían solamente en el navegador quedan fuera del historial de la plataforma.
 
 El detalle de una pregunta pendiente no presenta resultados ni SQL generados.
 
@@ -547,7 +545,7 @@ automáticamente y tendrá que revisarse al integrar su módulo.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
-Las preguntas todavía se guardan localmente; su persistencia es otro bloque.
+Las preguntas se guardan en el historial del usuario con la fuente seleccionada.
 
 ### 8.9. Empresas y administradores
 
@@ -667,6 +665,9 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Consultar o editar un usuario ajeno con la sesión de un administrador | Respuesta 404 y registro intacto |
 | Desactivar a un administrador y consultar una pantalla con su sesión anterior | Se requiere ingresar nuevamente |
 | Desactivar una empresa que tiene un administrador activo | El servidor solicita desactivar primero los administradores activos |
+| Registrar una pregunta y abrir otra sesión con la misma cuenta | La pregunta pendiente aparece en el historial y en el panel |
+| Abrir el detalle de una consulta de otra cuenta | Respuesta 404, incluso entre usuarios de la misma empresa |
+| Registrar un ejemplo y recargar su URL | Aparece una sola entrada de ejemplo, con acceso desde el historial |
 
 Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de prueba, abrir su detalle, verificar el registro en MariaDB y consultarlo en una nueva sesión autorizada. Crear una fuente no carga automáticamente sus metadatos ni prueba la conexión a su base.
 
@@ -674,11 +675,8 @@ Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de 
 
 | Prueba | Resultado esperado |
 |---|---|
-| Registrar una pregunta válida con fuente habilitada | Registro local con estado Pendiente |
-| Registrar una pregunta vacía | Mensaje de validación |
-| Abrir un ejemplo interno disponible | Resultados preparados, tabla, gráfico y SQL |
 | Guardar un reporte de ejemplo | Aparece en Reportes y permite exportar CSV |
-| Restablecer datos desde Mi perfil | Se eliminan los datos locales de esa cuenta, conservando cuentas y fuentes de MariaDB |
+| Restablecer datos desde Mi perfil | Se limpian los reportes de ejemplo y preferencias del navegador. El historial de la base de datos permanece disponible |
 
 Revisar también validaciones, cancelación de formularios, enlaces de retorno, consola y solicitudes de recursos en el navegador.
 
@@ -708,7 +706,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 - Completar el informe, ERD, diccionario de datos y propuesta de investigación
   con el alcance y los entregables exigidos por el curso.
 
-La autenticación, las fuentes, los permisos del esquema, las cuentas y las empresas están conectados a MariaDB. Las preguntas, el historial y los reportes conservan el alcance de prototipo local.
+La autenticación, las fuentes, los permisos del esquema, las cuentas, las empresas y el historial están conectados a la base de datos. Los reportes de ejemplo todavía se guardan en el navegador.
 
 ### Desarrollo posterior según la priorización de hitos
 
@@ -716,7 +714,7 @@ El primer hito requiere al menos un flujo de registro y consulta persistente;
 no exige completar todos los módulos. Las siguientes tareas describen evolución
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
-- Guardar preguntas, historial y reportes desde PHP con separación por empresa.
+- Guardar reportes desde PHP con separación por empresa.
 - Aplicar los permisos del esquema durante la ejecución de consultas de lectura.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
