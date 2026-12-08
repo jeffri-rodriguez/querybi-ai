@@ -26,7 +26,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Historial y detalle | Almacenamiento local en el navegador |
 | Reportes | Guardado local, vista previa y exportación CSV de ejemplos |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
-| Esquema | Metadatos leídos desde MariaDB; selección de tablas y campos guardada localmente |
+| Esquema | Metadatos y permisos de tablas, campos y relaciones guardados en MariaDB por fuente |
 | Permisos sobre consultas SQL | Aplicación durante la ejecución pendiente; el control de acceso a las páginas por rol sí funciona |
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
@@ -75,7 +75,7 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
 | MariaDB de la plataforma | Empresas, cuentas, fuentes y metadatos registrados |
 | Archivos JavaScript de datos | Conjuntos de ejemplo |
-| `localStorage` | Preguntas, historial, reportes, selección del esquema y preferencias |
+| `localStorage` | Preguntas, historial, reportes y preferencias |
 
 `localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
 
@@ -175,7 +175,6 @@ querybi-ai/
 
             datos/
                 datos-demo.js
-                esquema-demo.js
 
             imagenes/
                 logo.svg
@@ -188,6 +187,7 @@ querybi-ai/
             sesion.php
             base-datos.php
             fuentes.php
+            esquema.php
             gestion.php
             navegacion.php
             vista-fuentes.php
@@ -239,7 +239,8 @@ querybi-ai/
 
 - `servidor/compartido/sesion.php`: sesión, comprobación de roles, contexto y utilidades de URL.
 - `servidor/compartido/base-datos.php`: conexión PDO; carga la configuración desde la carpeta superior.
-- `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes; lectura del esquema registrado.
+- `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes.
+- `servidor/compartido/esquema.php`: lectura y guardado de permisos del esquema por empresa y fuente.
 - `servidor/compartido/navegacion.php`: encabezado y menú según el rol.
 - `servidor/compartido/vista-fuentes.php`: listado, formulario y detalle de fuentes.
 - `servidor/compartido/gestion.php`: permisos, validaciones y operaciones de empresas y cuentas.
@@ -248,7 +249,6 @@ querybi-ai/
 - `cliente/assets/css/sitio-publico.css`: diseño exclusivo de las cinco páginas públicas principales.
 - `cliente/assets/js/sitio-publico.js`: menú público, ejemplos de Inicio y búsqueda en Ayuda.
 - `cliente/assets/js/principal.js`: utilidades y almacenamiento de los módulos internos.
-- `cliente/assets/datos/esquema-demo.js`: recibe los metadatos enviados por PHP para el editor del esquema.
 
 `publico.css` se conserva porque la página de recuperación todavía utiliza ese diseño. Los estilos de acceso y de los paneles mantienen sus archivos propios.
 
@@ -570,36 +570,15 @@ El administrador empresarial puede listar, buscar, filtrar, crear, consultar, ed
 
 ### 8.11. Esquema y permisos
 
-El selector de fuentes y los metadatos de tablas, campos y relaciones ya se
-leen desde MariaDB, limitados a la empresa de la sesión. El detalle de una
-fuente muestra un resumen de sus tablas y campos.
+Desde **Esquema y permisos** o el detalle de una fuente, el administrador puede revisar sus tablas, tipos de datos, campos y relaciones registrados. El servidor delimita la lectura y el guardado a la empresa de la sesión.
 
-Las casillas del editor todavía se guardan localmente. Guardar y recuperar
-sus marcas desde MariaDB y aplicarlas al ejecutar consultas quedan pendientes para un avance posterior.
+- Al guardar, la selección se registra en MariaDB y queda disponible para los administradores de la misma empresa. El editor parte de los estados guardados en la base de datos.
+- Al deshabilitar una tabla, sus campos dejan de autorizarse y conservan sus marcas para cuando se habilite de nuevo.
+- Cada relación compuesta se selecciona como una unidad. Para autorizarla, deben estar habilitados todos los campos que la componen y sus tablas.
+- Una fuente deshabilitada permite revisar su esquema. Para editarlo, primero hay que habilitarla en Fuentes de datos.
+- Si el esquema cambia después de abrir el formulario, el servidor muestra los permisos actuales para revisar la selección.
 
-La pantalla permite:
-
-- Seleccionar tablas y campos.
-- Consultar las relaciones de referencia.
-- Ver la cantidad de tablas y campos seleccionados.
-- Guardar la selección localmente por fuente, tabla y campo.
-- Descartar cambios sin guardar.
-
-Al desmarcar una tabla, sus campos quedan deshabilitados en el formulario
-y dejan de contar en el resumen. Sus marcas se conservan para cuando
-la tabla vuelva a seleccionarse.
-
-Una fuente deshabilitada permite consultar el esquema de ejemplo, pero
-no editar su selección.
-
-Se muestran mensajes específicos cuando la fuente no existe, no tiene
-un esquema disponible o el catálogo está vacío.
-
-El archivo `cliente/assets/datos/esquema-demo.js` recibe los metadatos enviados por
-PHP; ya no contiene un esquema fijo asociado al identificador ficticio tienda.
-
-La selección no modifica estructuras de MySQL ni aplica restricciones
-a las consultas. Su guardado persistente como permisos y su aplicación a consultas en el servidor están pendientes.
+El editor requiere JavaScript para enviar las selecciones. Los permisos se aplicarán a las consultas de lectura al integrar su ejecución.
 
 ### 8.12. Perfil y recuperación de acceso
 
@@ -680,6 +659,9 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Repetir un nombre de fuente en la misma empresa | Rechazo del duplicado |
 | Consultar una fuente ajena o inexistente | Respuesta que no expone datos de otras empresas |
 | Abrir Esquema de la fuente inicial | Tablas, campos y relaciones registrados disponibles |
+| Guardar cambios de esquema y abrir la fuente con otro administrador de la misma empresa | La selección persiste y aparece en ambas sesiones |
+| Abrir una fuente ajena o guardar cambios en una fuente deshabilitada | El servidor rechaza la operación y conserva los permisos guardados |
+| Deshabilitar una tabla que forma parte de una relación compuesta | Sus campos dejan de contar y la relación pierde autorización efectiva |
 | Registrar una empresa con un RUC válido y después repetir ese RUC | La primera empresa aparece en el panel general y el duplicado se rechaza |
 | Crear un administrador y un usuario e ingresar con las cuentas nuevas | Cada cuenta abre las pantallas autorizadas para su rol |
 | Consultar o editar un usuario ajeno con la sesión de un administrador | Respuesta 404 y registro intacto |
@@ -696,7 +678,6 @@ Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de 
 | Registrar una pregunta vacía | Mensaje de validación |
 | Abrir un ejemplo interno disponible | Resultados preparados, tabla, gráfico y SQL |
 | Guardar un reporte de ejemplo | Aparece en Reportes y permite exportar CSV |
-| Guardar selección del esquema y recargar | Se conservan las marcas en el navegador si el almacenamiento está disponible |
 | Restablecer datos desde Mi perfil | Se eliminan los datos locales de esa cuenta, conservando cuentas y fuentes de MariaDB |
 
 Revisar también validaciones, cancelación de formularios, enlaces de retorno, consola y solicitudes de recursos en el navegador.
@@ -727,10 +708,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 - Completar el informe, ERD, diccionario de datos y propuesta de investigación
   con el alcance y los entregables exigidos por el curso.
 
-La autenticación, las fuentes, las cuentas y las empresas están conectadas a MariaDB.
-Las preguntas, el historial y los reportes conservan el alcance de prototipo local.
-La selección del esquema también se guarda localmente. Estas limitaciones deben
-explicarse en el informe y en la demostración.
+La autenticación, las fuentes, los permisos del esquema, las cuentas y las empresas están conectados a MariaDB. Las preguntas, el historial y los reportes conservan el alcance de prototipo local.
 
 ### Desarrollo posterior según la priorización de hitos
 
@@ -739,7 +717,7 @@ no exige completar todos los módulos. Las siguientes tareas describen evolució
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
 - Guardar preguntas, historial y reportes desde PHP con separación por empresa.
-- Guardar la selección de tablas y campos y aplicarla al ejecutar consultas.
+- Aplicar los permisos del esquema durante la ejecución de consultas de lectura.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
 - Incorporar resultados y reportes a partir de consultas ejecutadas.

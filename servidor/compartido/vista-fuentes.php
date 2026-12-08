@@ -111,6 +111,7 @@ $v = $vistaFuentes;
             </section>
             <section class="tarjeta espacio-superior">
                 <h2>Tablas registradas del esquema</h2>
+                <p><a href="esquema.php?fuente=<?= (int) $fuente['id'] ?>">Ver esquema y permisos</a></p>
                 <?php if (!$v['tablas']): ?><p>Esta fuente todavía no tiene tablas registradas.</p>
                 <?php else: ?>
                     <div class="tabla-contenedor"><table><caption>Metadatos del esquema</caption>

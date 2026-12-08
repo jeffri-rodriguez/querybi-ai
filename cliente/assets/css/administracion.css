@@ -2,6 +2,9 @@
 .lista-permisos { margin-top: 18px; padding: 0; list-style: none; }
 .lista-permisos li { margin-bottom: 13px; }
 .lista-permisos input { width: 17px; height: 17px; margin-right: 9px; accent-color: var(--verde); vertical-align: middle; }
+.esquema-tabla { min-width: 0; margin-inline: 0; overflow-wrap: anywhere; }
+.esquema-tabla legend { padding-inline: 6px; font-weight: 650; }
+.descripcion-campo { display: block; padding-left: 26px; color: var(--gris); }
 .lista-relaciones { padding-left: 20px; color: var(--gris); overflow-wrap: anywhere; }
 .lista-relaciones li { margin-bottom: 12px; }
 .formulario-administracion { max-width: 900px; }
