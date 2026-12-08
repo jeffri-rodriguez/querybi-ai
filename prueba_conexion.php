@@ -2,21 +2,10 @@
 <?php
 define('QBI_SERVIDOR', true);
 
-$config = require __DIR__ . '/servidor/configuracion.local.php';
+require_once __DIR__ . '/acceso-datos/base-datos.php';
 
 try {
-    $pdo = new PDO(
-        'mysql:host=' . $config['host'] .
-        ';port=' . $config['puerto'] .
-        ';dbname=' . $config['nombre'] .
-        ';charset=utf8mb4',
-        $config['usuario'],
-        $config['clave'],
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-        ]
-    );
+    qbi_bd();
 
     echo 'CONEXIÓN CORRECTA: QueryBI AI se conecta a MariaDB.';
 } catch (Throwable $e) {
