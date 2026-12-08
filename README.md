@@ -26,7 +26,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
-| Esquema | Metadatos y permisos de tablas, campos y relaciones guardados en MariaDB por fuente |
+| Esquema | Registro y edición de tablas, campos y relaciones, con permisos por fuente |
 | Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
@@ -170,6 +170,7 @@ querybi-ai/
                 reportes.js
                 perfil.js
                 esquema.js
+                catalogo-esquema.js
                 plataforma.js
 
             datos/
@@ -188,6 +189,7 @@ querybi-ai/
             consultas.php
             fuentes.php
             esquema.php
+            catalogo-esquema.php
             gestion.php
             lectura.php
             reportes.php
@@ -215,6 +217,7 @@ querybi-ai/
             configurar-fuente.php
             detalle-fuente.php
             esquema.php
+            catalogo-esquema.php
             usuarios.php
 
         plataforma/
@@ -244,6 +247,7 @@ querybi-ai/
 - `servidor/compartido/base-datos.php`: conexión PDO; carga la configuración desde la carpeta superior.
 - `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes.
 - `servidor/compartido/esquema.php`: lectura y guardado de permisos del esquema por empresa y fuente.
+- `servidor/compartido/catalogo-esquema.php`: registro y edición de metadatos de una fuente.
 - `servidor/compartido/navegacion.php`: encabezado y menú según el rol.
 - `servidor/compartido/vista-fuentes.php`: listado, formulario y detalle de fuentes.
 - `servidor/compartido/gestion.php`: permisos, validaciones y operaciones de empresas y cuentas.
@@ -320,7 +324,7 @@ La tienda contiene ocho tablas:
 
 El SQL precarga una empresa, tres cuentas web, una fuente, metadatos y datos ficticios de la tienda. El historial se llena al registrar preguntas o usar los ejemplos. Cada ejecución de lectura satisfactoria guarda sus filas en `resultados_consulta`, incluso cuando la consulta no devuelve filas.
 
-Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de la tienda en la base de la plataforma. En ejecución, la pantalla Esquema lee ese catálogo registrado; no descubre automáticamente una base externa.
+Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de Tienda Demo. El administrador puede registrar el esquema de otras fuentes desde la aplicación.
 
 El valor inicial `querybi_lector_demo` identifica la cuenta de lectura que puede crear el administrador de la base usando las sentencias al final del mismo SQL.
 
@@ -574,9 +578,15 @@ El administrador empresarial puede listar, buscar, filtrar, crear, consultar, ed
 
 ### 8.11. Esquema y permisos
 
-Desde **Esquema y permisos** o el detalle de una fuente, el administrador puede revisar sus tablas, tipos de datos, campos y relaciones registrados. El servidor delimita la lectura y el guardado a la empresa de la sesión.
+Desde **Esquema y permisos** o el detalle de la fuente, el administrador puede revisar y editar su catálogo. Los metadatos describen las tablas, los campos y las relaciones de la base asociada. El servidor delimita los cambios a las fuentes habilitadas de la empresa de la sesión.
 
-- Al guardar, la selección se registra en MariaDB y queda disponible para los administradores de la misma empresa. El editor parte de los estados guardados en la base de datos.
+1. Seleccionar la fuente y elegir **Registrar tabla**. Introducir el nombre que tiene en la base asociada.
+2. En **Registrar campo**, seleccionar la tabla e indicar el nombre, el tipo de dato, si admite nulos y si forma parte de la clave primaria.
+3. En **Registrar relación**, elegir la cardinalidad y el campo referenciado junto con su clave foránea. Para una clave compuesta, agregar un par por cada campo en el orden de la relación.
+4. Habilitar los registros que corresponda en **Esquema y permisos** y pulsar **Guardar permisos**.
+
+- Los registros nuevos quedan deshabilitados hasta que se guarden sus permisos. Cambiar el nombre de una tabla, el nombre o tipo de un campo, o editar una relación requiere volver a autorizar el registro.
+- Los cambios quedan disponibles para los administradores de la misma empresa en sesiones posteriores.
 - Al deshabilitar una tabla, sus campos dejan de autorizarse y conservan sus marcas para cuando se habilite de nuevo.
 - Cada relación compuesta se selecciona como una unidad. Para autorizarla, deben estar habilitados todos los campos que la componen y sus tablas.
 - Una fuente deshabilitada permite revisar su esquema. Para editarlo, primero hay que habilitarla en Fuentes de datos.
@@ -642,7 +652,7 @@ py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\
 
 La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
 
-La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, la persistencia de preguntas, los permisos de esquema, los cuatro ejemplos de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
+La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, la persistencia de preguntas, los cuatro ejemplos de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
 
 ### Comprobación manual
 
@@ -677,6 +687,8 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Repetir un nombre de fuente en la misma empresa | Rechazo del duplicado |
 | Consultar una fuente ajena o inexistente | Respuesta que no expone datos de otras empresas |
 | Abrir Esquema de la fuente inicial | Tablas, campos y relaciones registrados disponibles |
+| Registrar y editar tablas, campos y una relación para una fuente nueva | Los metadatos aparecen en Esquema y se pueden autorizar para esa fuente |
+| Registrar un duplicado o relacionar un campo de otra fuente | El servidor rechaza el registro y conserva el catálogo previo |
 | Guardar cambios de esquema y abrir la fuente con otro administrador de la misma empresa | La selección persiste y aparece en ambas sesiones |
 | Abrir una fuente ajena o guardar cambios en una fuente deshabilitada | El servidor rechaza la operación y conserva los permisos guardados |
 | Deshabilitar una tabla que forma parte de una relación compuesta | Sus campos dejan de contar y la relación pierde autorización efectiva |
@@ -921,7 +933,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | CSS, JavaScript o imágenes no aparecen | Estructura `cliente/assets/`, rutas relativas, nombres exactos y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
 | El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
-| Una fuente nueva no muestra esquema | El registro de la fuente no descubre ni importa automáticamente sus metadatos |
+| Una fuente nueva tiene el esquema vacío | Abrir Esquema y permisos y registrar sus tablas, campos y relaciones |
 | No aparecen preguntas o reportes en otro equipo | Confirmar que se accedió a la misma instalación y con la misma cuenta |
 | Una cuenta registrada no puede ingresar | Revisar que el correo, la contraseña y los estados de la cuenta y la empresa sean correctos |
 | La recuperación no envía un correo | El envío y el cambio de contraseña todavía no están integrados |

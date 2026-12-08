@@ -51,17 +51,33 @@ $editable = $fuente && $fuente['habilitada'];
             <p class="mensaje error" role="alert"><?= qbi_texto($vista['error']) ?></p>
         <?php elseif ($vista['guardado']): ?>
             <p class="mensaje" role="status">Permisos guardados para esta fuente.</p>
+        <?php elseif ($vista['catalogo_guardado']): ?>
+            <p class="mensaje" role="status">Catálogo actualizado para esta fuente.</p>
         <?php endif; ?>
 
         <?php if ($fuente): ?>
             <section class="espacio-superior">
                 <h2><?= qbi_texto($fuente['nombre']) ?></h2>
-                <?php if (!$editable): ?>
-                    <p class="aviso">La fuente está deshabilitada. <a href="configurar-fuente.php?id=<?= (int) $fuente['id'] ?>">Habilita la fuente</a> para editar sus permisos.</p>
+                <?php if ($editable): ?>
+                    <?php
+                    $catalogo = 'catalogo-esquema.php?fuente=' . (int) $fuente['id'];
+                    $cantidadCampos = array_sum(array_map(static fn(array $tabla): int => count($tabla['columnas']), $vista['esquema']['tablas']));
+                    ?>
+                    <div class="acciones">
+                        <a class="boton boton-secundario" href="<?= $catalogo ?>&amp;tipo=tabla">Registrar tabla</a>
+                        <?php if ($vista['esquema']['tablas']): ?>
+                            <a class="boton boton-secundario" href="<?= $catalogo ?>&amp;tipo=campo">Registrar campo</a>
+                        <?php endif; ?>
+                        <?php if ($cantidadCampos >= 2): ?>
+                            <a class="boton boton-secundario" href="<?= $catalogo ?>&amp;tipo=relacion">Registrar relación</a>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <p class="aviso">La fuente está deshabilitada. <a href="configurar-fuente.php?id=<?= (int) $fuente['id'] ?>">Habilita la fuente</a> para editar su catálogo y sus permisos.</p>
                 <?php endif; ?>
 
                 <?php if (!$vista['esquema']['tablas']): ?>
-                    <p>Esta fuente todavía no tiene un esquema registrado.</p>
+                    <p class="espacio-superior">Esta fuente todavía no tiene un esquema registrado.</p>
                 <?php else: ?>
                     <?php $autorizado = $vista['autorizado']; ?>
                     <p class="texto-secundario">
@@ -79,6 +95,9 @@ $editable = $fuente && $fuente['habilitada'];
                             <?php foreach ($vista['esquema']['tablas'] as $tablaId => $tabla): ?>
                                 <fieldset class="tarjeta esquema-tabla"<?= $editable ? '' : ' disabled' ?>>
                                     <legend><?= qbi_texto($tabla['nombre']) ?></legend>
+                                    <?php if ($editable): ?>
+                                        <p class="acciones-tabla"><a href="<?= $catalogo ?>&amp;tipo=tabla&amp;id=<?= $tablaId ?>">Editar tabla</a></p>
+                                    <?php endif; ?>
                                     <?php if ($tabla['descripcion'] !== ''): ?>
                                         <p class="texto-secundario"><?= qbi_texto($tabla['descripcion']) ?></p>
                                     <?php endif; ?>
@@ -98,6 +117,9 @@ $editable = $fuente && $fuente['habilitada'];
                                                     </label>
                                                     <?php if ($columna['descripcion'] !== ''): ?>
                                                         <small class="descripcion-campo"><?= qbi_texto($columna['descripcion']) ?></small>
+                                                    <?php endif; ?>
+                                                    <?php if ($editable): ?>
+                                                        <small class="descripcion-campo"><a href="<?= $catalogo ?>&amp;tipo=campo&amp;id=<?= $columnaId ?>" aria-label="Editar campo <?= qbi_texto($columna['nombre']) ?>">Editar campo</a></small>
                                                     <?php endif; ?>
                                                 </li>
                                             <?php endforeach; ?>
@@ -130,6 +152,9 @@ $editable = $fuente && $fuente['habilitada'];
                                                 <?= qbi_texto($relacion['nombre']) ?> <small><?= qbi_texto($relacion['cardinalidad']) ?></small>
                                             </label>
                                             <small id="relacion-estado-<?= $relacionId ?>"><?= isset($autorizado['relaciones'][$relacionId]) ? 'Autorizada' : 'Sin autorización' ?></small>
+                                            <?php if ($editable): ?>
+                                                <small class="descripcion-campo"><a href="<?= $catalogo ?>&amp;tipo=relacion&amp;id=<?= $relacionId ?>" aria-label="Editar relación <?= qbi_texto($relacion['nombre']) ?>">Editar relación</a></small>
+                                            <?php endif; ?>
                                             <ul class="lista-relaciones">
                                                 <?php foreach ($relacion['partes'] as $parte): ?>
                                                     <li><?= qbi_texto($parte['referencia']) ?> → <?= qbi_texto($parte['foranea']) ?></li>

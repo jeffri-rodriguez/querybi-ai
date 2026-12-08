@@ -197,7 +197,7 @@ class Cliente:
         self.navegador = build_opener(ProxyHandler({}), SinRedireccion(), HTTPCookieProcessor(CookieJar()))
 
     def pedir(self, ruta, estado=200, datos=None, contiene=None, excluye=None):
-        carga = None if datos is None else urlencode(datos).encode("ascii")
+        carga = None if datos is None else urlencode(datos, doseq=True).encode("ascii")
         try:
             respuesta = self.navegador.open(self.url + ruta, carga, timeout=15)
         except HTTPError as error:
@@ -287,6 +287,8 @@ def probar(entorno, opciones, casos):
          "Abrir la aplicación bajo /querybi-ai/ e ingresar con los tres roles",
          "Rutas, autenticación, separación de roles y archivos de entrega fuera del sitio.", acceso)
 
+    fuente_creada = {}
+
     def empresa_fuente():
         empresas = PLATAFORMA + "empresas.php"
         datos = {"nombre": "Empresa Prueba", "correo": "contacto@empresa.test", "ruc": "12", "activo": "1"}
@@ -317,6 +319,7 @@ def probar(entorno, opciones, casos):
         otra_empresa.enviar(editar, fuente)
         otra_empresa.pedir(ADM + "fuentes.php?estado=deshabilitadas", contiene=fuente["nombre"])
         otra_empresa.pedir(ADM + "fuentes.php?estado=habilitadas", excluye=fuente["nombre"])
+        fuente_creada.update(id=id_fuente, datos=fuente)
 
         usuarios = ADM + "usuarios.php"
         cuenta = {"nombre": "Usuario Prueba", "correo": "usuario@empresa.test",
@@ -330,6 +333,85 @@ def probar(entorno, opciones, casos):
     caso("ORG-01", "Gestión de empresas, usuarios y fuentes de datos",
          "Crear empresa y cuentas; editar y deshabilitar la fuente con su administrador",
          "Validar el RUC y mantener los registros aislados entre empresas.", empresa_fuente)
+
+    def catalogo_esquema():
+        id_fuente = fuente_creada["id"]
+        esquema = ADM + f"esquema.php?fuente={id_fuente}"
+        catalogo = ADM + f"catalogo-esquema.php?fuente={id_fuente}"
+        pagina_tabla = catalogo + "&tipo=tabla"
+        otra_empresa.pedir(pagina_tabla, 409)
+        admin.pedir(pagina_tabla, 404)
+        usuario.pedir(pagina_tabla, 403)
+        otra_empresa.enviar(ADM + f"configurar-fuente.php?id={id_fuente}",
+                            {**fuente_creada["datos"], "habilitada": "1"})
+        otra_empresa.pedir(esquema, contiene="Registrar tabla")
+
+        def guardar(tipo, datos, id_registro=None, estado=303, contiene=None):
+            ruta = catalogo + f"&tipo={tipo}"
+            if id_registro is not None:
+                ruta += f"&id={id_registro}"
+            revision = FormularioEsquema(otra_empresa.pedir(ruta)[0]).revision
+            return otra_empresa.enviar(ruta, {"revision": revision, **datos}, estado, contiene)
+
+        revision_anterior = FormularioEsquema(otra_empresa.pedir(pagina_tabla)[0]).revision
+        guardar("tabla", {"nombre": "clientes"})
+        otra_empresa.enviar(pagina_tabla, {"nombre": "pedidos", "revision": revision_anterior}, 409)
+        guardar("tabla", {"nombre": "pedidos"})
+        guardar("tabla", {"nombre": "pedidos"}, estado=422, contiene="Ya existe")
+        clientes, pedidos = map(int, entorno.sql(
+            f"SELECT id FROM querybi_ai_pagina.esquema_tablas WHERE fuente_id={id_fuente} ORDER BY nombre_tabla;"
+        ).splitlines())
+        guardar("tabla", {"nombre": "clientes", "descripcion": "Clientes de prueba"}, clientes)
+        guardar("campo", {"tabla_id": clientes, "nombre": "id", "tipo": "INT", "es_clave_primaria": "1"})
+        guardar("campo", {"tabla_id": clientes, "nombre": "sucursal", "tipo": "INT"})
+        guardar("campo", {"tabla_id": pedidos, "nombre": "cliente", "tipo": "INT"})
+        guardar("campo", {"tabla_id": pedidos, "nombre": "sucursal", "tipo": "INT"})
+        referencia, sucursal, foranea, sucursal_foranea = map(int, entorno.sql(
+            f"SELECT id FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id={id_fuente} ORDER BY id;"
+        ).splitlines())
+        ajeno = int(entorno.sql("SELECT MIN(id) FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id=1;"))
+        guardar("campo", {"tabla_id": pedidos, "nombre": "cliente_id", "tipo": "INT"}, foranea)
+        relacion = {"nombre": "fk_cliente", "cardinalidad": "1:N",
+                    "referencias[]": [referencia, sucursal], "foraneas[]": [foranea, sucursal_foranea]}
+        guardar("relacion", {**relacion, "referencias[]": [ajeno, sucursal]}, estado=422,
+                contiene="dos campos distintos de esta fuente")
+        guardar("relacion", relacion)
+        verificar(entorno.sql(
+            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} AND habilitada=0;"
+        ) == "2", "No se guardaron las dos partes deshabilitadas de la relación compuesta.")
+        id_relacion = int(entorno.sql(
+            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente};"
+        ))
+        guardar("relacion", {**relacion, "nombre": "fk_contacto", "referencias[]": [referencia], "foraneas[]": [foranea]})
+        guardar("relacion", {**relacion, "nombre": "fk_contacto"}, id_relacion, 422, "Ya existe")
+        verificar(entorno.sql(
+            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            "AND nombre_restriccion='fk_cliente';"
+        ) == "2", "Un nombre de relación duplicado alteró el registro previo.")
+        guardar("relacion", {**relacion, "referencias[]": [referencia], "foraneas[]": [foranea]}, id_relacion)
+        verificar(entorno.sql(
+            "SELECT es_clave_foranea FROM querybi_ai_pagina.esquema_columnas "
+            f"WHERE id IN ({foranea},{sucursal_foranea}) ORDER BY id;"
+        ) == "1\n0", "La marca de clave foránea no se actualizó con la relación.")
+
+        pagina, _, _ = otra_empresa.pedir(esquema, contiene="Catálogo actualizado")
+        verificar("Clientes de prueba" in pagina and "pedidos.cliente_id" in pagina
+                  and "0 tablas, 0 campos y" in pagina, "El catálogo no se mostró deshabilitado por defecto.")
+        actual = FormularioEsquema(pagina)
+        id_relacion = int(entorno.sql(
+            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            "AND nombre_restriccion='fk_cliente';"
+        ))
+        seleccion = {"tablas": [clientes, pedidos], "columnas": [referencia, foranea], "relaciones": [id_relacion]}
+        otra_empresa.enviar(esquema, {"revision": actual.revision, "seleccion": json.dumps(seleccion)})
+        comprobar = Cliente(entorno.url)
+        comprobar.entrar("admin@empresa.test", "Cuenta-Prueba-2026!")
+        comprobar.pedir(esquema, contiene="2 tablas, 2 campos y")
+        return "Catálogo creado y editado, relación compuesta persistida, y permisos aplicados solo a la fuente propia."
+
+    caso("CAT-01", "Registro de tablas, campos, relaciones y permisos de una fuente nueva",
+         "Cargar un catálogo propio, corregirlo y autorizar una relación desde el editor",
+         "Persistir los metadatos y rechazar registros duplicados, ajenos o de una revisión anterior.", catalogo_esquema)
 
     consulta_creada = {}
 

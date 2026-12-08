@@ -13,7 +13,8 @@ function qbi_esquema_leer(int $fuenteId): array
     $parametros = ['fuente' => $fuenteId, 'empresa' => qbi_usuario()['empresa_id']];
     $consulta = qbi_bd()->prepare(
         'SELECT t.id AS tabla_id, t.nombre_tabla, t.descripcion_tabla, t.habilitada AS tabla_habilitada,
-                c.id AS columna_id, c.nombre_columna, c.tipo_dato, c.descripcion, c.habilitada AS columna_habilitada
+                c.id AS columna_id, c.nombre_columna, c.tipo_dato, c.descripcion, c.habilitada AS columna_habilitada,
+                c.permite_nulos, c.es_clave_primaria
          FROM fuentes_datos f JOIN esquema_tablas t ON t.fuente_id = f.id
          LEFT JOIN esquema_columnas c ON c.fuente_id = f.id AND c.tabla_id = t.id
          WHERE f.id = :fuente AND f.empresa_id = :empresa
@@ -34,6 +35,8 @@ function qbi_esquema_leer(int $fuenteId): array
                 'nombre' => $fila['nombre_columna'],
                 'tipo' => $fila['tipo_dato'],
                 'descripcion' => $fila['descripcion'] ?? '',
+                'permite_nulos' => (bool) $fila['permite_nulos'],
+                'es_clave_primaria' => (bool) $fila['es_clave_primaria'],
                 'habilitada' => (bool) $fila['columna_habilitada']
             ];
         }
@@ -224,7 +227,7 @@ function qbi_esquema_preparar(): array
     } elseif ($fuentes) {
         $id = (int) $fuentes[0]['id'];
     }
-    $vista = ['fuentes' => $fuentes, 'fuente' => null, 'error' => '', 'guardado' => false];
+    $vista = ['fuentes' => $fuentes, 'fuente' => null, 'error' => '', 'guardado' => false, 'catalogo_guardado' => false];
     if ($id === null) {
         return $vista;
     }
@@ -252,6 +255,10 @@ function qbi_esquema_preparar(): array
         $vista['guardado'] = ($_SESSION['esquema_guardado'] ?? null) === $id;
         if ($vista['guardado']) {
             unset($_SESSION['esquema_guardado']);
+        }
+        $vista['catalogo_guardado'] = ($_SESSION['catalogo_esquema_guardado'] ?? null) === $id;
+        if ($vista['catalogo_guardado']) {
+            unset($_SESSION['catalogo_esquema_guardado']);
         }
         return $vista + [
             'esquema' => $esquema,
