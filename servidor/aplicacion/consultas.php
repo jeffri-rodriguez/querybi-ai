@@ -1,37 +1,46 @@
 <?php
 require_once __DIR__ . '/../compartido/sesion.php';
-require_once __DIR__ . '/../compartido/consultas.php';
+require_once __DIR__ . '/../compartido/lectura.php';
 
 qbi_requerir(['administrador', 'usuario']);
 $ruta = 'servidor/aplicacion/consultas.php';
 qbi_consultas_permitir(['GET', 'POST'], $ruta);
 
-$fuentes = array_filter(qbi_fuentes_contexto(), static fn(array $fuente): bool => $fuente['habilitada']);
-$pregunta = '';
-$fuenteId = null;
-$error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $pregunta = is_string($_POST['pregunta'] ?? null) ? trim($_POST['pregunta']) : '';
-    $fuenteId = qbi_consultas_id($_POST['fuente'] ?? null);
-    $largo = preg_match_all('/./us', $pregunta);
-    if ($largo < 5 || $largo > 1000 || str_contains($pregunta, "\0")) {
-        $error = 'Escribe una pregunta de entre 5 y 1000 caracteres.';
-    } elseif ($fuenteId === null) {
-        $error = 'Selecciona una fuente habilitada de tu empresa.';
-    } else {
-        try {
-            $id = qbi_consultas_guardar($fuenteId, $pregunta);
+try {
+    $fuentes = array_column(array_filter(qbi_fuentes_contexto(), static fn(array $fuente): bool => $fuente['habilitada']), null, 'id');
+    $preguntasDemo = isset($fuentes[QBI_FUENTE_EJEMPLOS])
+        ? array_intersect_key(qbi_ejemplos_datos(), qbi_lectura_planes()) : [];
+    $pregunta = '';
+    $fuenteId = count($fuentes) === 1 ? (int) array_key_first($fuentes) : null;
+    $error = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $pregunta = is_string($_POST['pregunta'] ?? null) ? trim($_POST['pregunta']) : '';
+        $fuenteId = qbi_consultas_id($_POST['fuente'] ?? null);
+        $largo = preg_match_all('/./us', $pregunta);
+        if ($largo < 5 || $largo > 1000 || str_contains($pregunta, "\0")) {
+            $error = 'Escribe una pregunta de entre 5 y 1000 caracteres.';
+        } elseif ($fuenteId === null || !isset($fuentes[$fuenteId])) {
+            $error = 'Selecciona una fuente habilitada de tu empresa.';
+        } else {
+            $consulta = $fuenteId === QBI_FUENTE_EJEMPLOS ? qbi_lectura_reconocer($pregunta, $preguntasDemo) : null;
+            $id = $consulta === null ? qbi_consultas_guardar($fuenteId, $pregunta) : qbi_lectura_ejecutar($consulta, $pregunta);
             if ($id !== null) {
                 $_SESSION['consulta_guardada'] = $id;
                 qbi_redirigir('servidor/aplicacion/detalle-consulta.php?consulta=' . $id);
             }
             $error = 'Selecciona una fuente habilitada de tu empresa.';
-        } catch (Throwable $fallo) {
-            qbi_registrar_error_bd($fallo);
-            qbi_pagina_error(503, 'Servicio no disponible', 'No se pudo registrar la pregunta.', $ruta);
+        }
+        http_response_code(422);
+    } else {
+        $clave = $_GET['ejemplo'] ?? null;
+        if (is_string($clave) && isset($preguntasDemo[$clave])) {
+            $pregunta = $preguntasDemo[$clave]['pregunta'];
+            $fuenteId = QBI_FUENTE_EJEMPLOS;
         }
     }
-    http_response_code(422);
+} catch (Throwable $fallo) {
+    qbi_registrar_error_bd($fallo);
+    qbi_pagina_error(503, 'Servicio no disponible', 'No se pudo cargar o registrar la pregunta.', $ruta);
 }
 ?>
 <!DOCTYPE html>
@@ -54,19 +63,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="cabecera-seccion">
             <div>
                 <h1>¿Qué necesitas conocer?</h1>
-                <p class="texto-secundario">Registra una pregunta asociada a una fuente habilitada.</p>
+                <p class="texto-secundario">Elige una fuente de datos y escribe tu pregunta.</p>
             </div>
             <a href="historial.php" class="boton boton-secundario">Ver historial</a>
         </div>
 
         <section class="tarjeta">
             <h2>Tu pregunta</h2>
-            <p>La pregunta queda pendiente en tu historial.</p>
             <?php if ($error !== ''): ?>
                 <p class="mensaje error" role="alert"><?= qbi_texto($error) ?></p>
             <?php endif; ?>
             <?php if ($fuentes): ?>
-                <form id="form-consulta" action="consultas.php" method="post">
+                <?php if ($preguntasDemo): ?>
+                    <p>Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
+                    <details class="espacio-superior">
+                        <summary>Preguntas disponibles en Tienda Demo</summary>
+                        <ul>
+                            <?php foreach ($preguntasDemo as $clave => $modelo): ?>
+                                <li><a href="consultas.php?ejemplo=<?= rawurlencode($clave) ?>#pregunta"><?= qbi_texto($modelo['pregunta']) ?></a></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </details>
+                <?php else: ?>
+                    <p>Las preguntas de tus fuentes se registran como pendientes en tu historial.</p>
+                <?php endif; ?>
+                <form id="form-consulta" action="consultas.php" method="post" class="espacio-superior">
                     <input type="hidden" name="token" value="<?= qbi_texto(qbi_token()) ?>">
                     <div class="campo">
                         <label for="fuente">Fuente de datos</label>
@@ -83,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <label for="pregunta">¿Qué deseas conocer?</label>
                         <textarea id="pregunta" name="pregunta" minlength="5" maxlength="1000" required><?= qbi_texto($pregunta) ?></textarea>
                     </div>
-                    <button id="guardar-pregunta" class="boton" type="submit">Registrar pregunta</button>
+                    <button id="guardar-pregunta" class="boton" type="submit">Enviar pregunta</button>
                 </form>
             <?php else: ?>
                 <p class="aviso">Tu empresa necesita una fuente habilitada para registrar preguntas.</p>

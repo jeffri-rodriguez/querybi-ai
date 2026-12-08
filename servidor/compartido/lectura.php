@@ -12,6 +12,30 @@ require_once __DIR__ . '/esquema.php';
 const QBI_MAX_FILAS_LECTURA = 100;
 const QBI_REFERENCIA_LECTURA = 'tienda_demo';
 
+function qbi_lectura_normalizar_pregunta(string $texto): string
+{
+    $texto = strtr($texto, [
+        'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u',
+        'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u', 'Ü' => 'u', 'Ñ' => 'ñ'
+    ]);
+    $texto = preg_replace('/[\p{Z}\s]+/u', ' ', $texto) ?? $texto;
+    $texto = preg_replace('/\A[¿¡?! ]+|[?!\. ]+\z/u', '', $texto) ?? $texto;
+    return strtolower($texto);
+}
+
+function qbi_lectura_reconocer(string $pregunta, array $ejemplos): ?array
+{
+    $buscada = qbi_lectura_normalizar_pregunta($pregunta);
+    foreach ($ejemplos as $ejemplo) {
+        foreach ([$ejemplo['pregunta'], ...($ejemplo['variantes'] ?? [])] as $opcion) {
+            if ($buscada === qbi_lectura_normalizar_pregunta($opcion)) {
+                return $ejemplo;
+            }
+        }
+    }
+    return null;
+}
+
 function qbi_lectura_planes(): array
 {
     $mensual = <<<'SQL'
@@ -154,7 +178,7 @@ function qbi_lectura_filas(array $config, string $sql): array
     }
 }
 
-function qbi_lectura_ejecutar(array $ejemplo): int
+function qbi_lectura_ejecutar(array $ejemplo, ?string $pregunta = null): ?int
 {
     $plan = qbi_lectura_planes()[$ejemplo['id']] ?? null;
     if (!$plan) {
@@ -165,13 +189,16 @@ function qbi_lectura_ejecutar(array $ejemplo): int
     try {
         $fuente = qbi_fuentes_buscar(QBI_FUENTE_EJEMPLOS, true);
         $config = qbi_lectura_configuracion($fuente);
-        if ($config === null) {
+        $preguntaPropia = $pregunta !== null;
+        if ($config === null && !$preguntaPropia) {
             throw new DomainException('La conexión de lectura de Tienda Demo no está habilitada.');
         }
         $inicio = hrtime(true);
         $filas = null;
         $sql = $plan['sql'] . "\nLIMIT " . $plan['limite'];
-        if (!qbi_lectura_validar($plan, QBI_FUENTE_EJEMPLOS)) {
+        if ($config === null) {
+            $ejecucion = ['mensaje' => 'Habilita la conexión de lectura de Tienda Demo antes de volver a enviar esta pregunta.'];
+        } elseif (!qbi_lectura_validar($plan, QBI_FUENTE_EJEMPLOS)) {
             $ejecucion = [
                 'estado' => 'Rechazada', 'validacion' => 'Rechazada',
                 'mensaje' => 'El esquema no autoriza todos los campos o relaciones requeridos por esta consulta.'
@@ -187,9 +214,15 @@ function qbi_lectura_ejecutar(array $ejemplo): int
                 $ejecucion['mensaje'] = 'No se pudo completar la lectura de Tienda Demo.';
             }
         }
-        $ejecucion['duracion'] = (int) round((hrtime(true) - $inicio) / 1000000);
-        $id = qbi_consultas_guardar(QBI_FUENTE_EJEMPLOS, $ejemplo['pregunta'], $ejemplo, $ejecucion);
+        if ($config !== null) {
+            $ejecucion['duracion'] = (int) round((hrtime(true) - $inicio) / 1000000);
+        }
+        $id = qbi_consultas_guardar(QBI_FUENTE_EJEMPLOS, $pregunta ?? $ejemplo['pregunta'], $ejemplo, $ejecucion, $preguntaPropia);
         if ($id === null) {
+            if ($preguntaPropia) {
+                $bd->rollBack();
+                return null;
+            }
             throw new DomainException('La consulta ya no está disponible para tu cuenta.');
         }
         if ($filas !== null) {

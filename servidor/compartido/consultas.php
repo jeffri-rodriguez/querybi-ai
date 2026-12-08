@@ -28,16 +28,24 @@ function qbi_consultas_permitir(array $metodos, string $ruta): void
     }
 }
 
-function qbi_consultas_guardar(int $fuente, string $pregunta, ?array $ejemplo = null, ?array $ejecucion = null): ?int
+function qbi_consultas_guardar(
+    int $fuente,
+    string $pregunta,
+    ?array $ejemplo = null,
+    ?array $ejecucion = null,
+    bool $preguntaPropia = false
+): ?int
 {
     $usuario = qbi_usuario();
-    $esEjemplo = $ejemplo !== null;
+    $esEjemplo = $ejemplo !== null && !$preguntaPropia;
+    $estado = $ejecucion['estado'] ?? ($esEjemplo ? ($ejemplo['filas'] ? 'Completada' : 'Sin resultados') : 'Pendiente');
+    $finalizacion = $estado === 'Pendiente' ? 'NULL' : 'CURRENT_TIMESTAMP';
     $bd = qbi_bd();
     $sql = "INSERT INTO historial_consultas
         (empresa_id, usuario_id, fuente_id, pregunta_usuario, tipo, ejemplo_clave, estado,
          estado_validacion, sql_generado, mensaje_error, duracion_ms, fecha_finalizacion)
         SELECT f.empresa_id, u.id, f.id, :pregunta, :tipo, :ejemplo, :estado,
-               :validacion, :sql, :mensaje, :duracion, " . ($esEjemplo ? 'CURRENT_TIMESTAMP' : 'NULL') . "
+               :validacion, :sql, :mensaje, :duracion, $finalizacion
         FROM fuentes_datos f
         JOIN empresas e ON e.id = f.empresa_id AND e.estado = 'Activo'
         JOIN usuarios u ON u.empresa_id = f.empresa_id AND u.id = :usuario
@@ -47,11 +55,11 @@ function qbi_consultas_guardar(int $fuente, string $pregunta, ?array $ejemplo = 
     $consulta->execute([
         'pregunta' => $pregunta, 'tipo' => $esEjemplo ? 'ejemplo' : 'pregunta',
         'ejemplo' => $ejemplo['id'] ?? null,
-        'estado' => $ejecucion['estado'] ?? ($esEjemplo ? ($ejemplo['filas'] ? 'Completada' : 'Sin resultados') : 'Pendiente'),
+        'estado' => $estado,
         'validacion' => $ejecucion['validacion'] ?? ($esEjemplo ? 'No aplica' : 'Pendiente'),
         'sql' => $ejecucion['sql'] ?? null, 'mensaje' => $ejecucion['mensaje'] ?? null,
         'duracion' => $ejecucion['duracion'] ?? null,
-        'usuario' => $usuario['id'], 'fuente' => $esEjemplo ? QBI_FUENTE_EJEMPLOS : $fuente,
+        'usuario' => $usuario['id'], 'fuente' => $ejemplo !== null ? QBI_FUENTE_EJEMPLOS : $fuente,
         'empresa' => $usuario['empresa_id']
     ]);
     return $consulta->rowCount() === 1 ? (int) $bd->lastInsertId() : null;

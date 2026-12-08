@@ -21,7 +21,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Panel empresarial | Consultas, reportes y actividad del usuario desde la base de datos |
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
-| Preguntas libres | Registro persistente por usuario y fuente con estado Pendiente |
+| Preguntas escritas | Lectura de preguntas compatibles con Tienda Demo y registro de las demás como pendientes |
 | Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
@@ -34,7 +34,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
 | Conexión efectiva a fuentes empresariales | Tienda Demo con una cuenta lectora configurada en el servidor |
-| Generación de SQL con IA | Pospuesta. Las preguntas libres se registran como pendientes |
+| Generación de SQL con IA | Pospuesta |
 | Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
 El rediseño público no cambia las funciones de los paneles ni añade por sí mismo integración con IA. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
@@ -489,20 +489,20 @@ Muestra:
 
 El panel consulta los indicadores y la actividad reciente de la cuenta desde la base de datos.
 
-### 8.4. Preguntas libres
+### 8.4. Consultas escritas
 
 La pantalla Consultas permite:
 
 1. Seleccionar una fuente habilitada del catálogo de su empresa, obtenido desde MariaDB.
 2. Escribir una pregunta de entre 5 y 1000 caracteres.
-3. Guardarla.
-4. Abrir su detalle.
+3. Pulsar **Enviar pregunta**.
+4. Revisar el estado o las filas en **Detalle de consulta**.
 
-El servidor registra la pregunta con estado Pendiente, asociado al usuario autenticado, su empresa y la fuente elegida. Si la fuente es ajena o está deshabilitada, rechaza el registro.
+Con **Tienda Demo** seleccionada, **Preguntas disponibles en Tienda Demo** muestra las cuatro preguntas que se pueden ejecutar y permite cargar una en el formulario. El servidor reconoce esas preguntas y sus variantes registradas, independientemente de las mayúsculas, las tildes y los espacios consecutivos. Por ejemplo, *Ventas mensuales del primer trimestre de 2025* ejecuta la consulta de importes mensuales.
 
-Actualmente no se interpreta mediante IA, no se convierte automáticamente a SQL y no produce resultados empresariales.
+La pregunta original y su resultado quedan asociados a la cuenta, la empresa y la fuente. La ejecución usa el catálogo predefinido de SQL y las mismas comprobaciones de permisos que **Ejemplos**. Un resultado con filas se puede guardar como reporte desde el detalle y descargar como CSV.
 
-Si no existen fuentes habilitadas, se impide registrar la pregunta hasta disponer de una.
+Las preguntas fuera del catálogo, las enviadas a otras fuentes y las consultas compatibles con la lectura de Tienda Demo por configurar quedan registradas como **Pendiente**. El servidor rechaza el registro con una fuente ajena o deshabilitada.
 
 ### 8.5. Ejemplos de consultas
 
@@ -516,18 +516,16 @@ El historial registra la validación, el estado y el tiempo de procesamiento. Al
 
 El historial reúne:
 
-- Preguntas libres pendientes.
+- Preguntas propias completadas, pendientes u otros estados de ejecución.
 - Ejemplos preparados y ejecuciones de lectura.
 
 Permite buscar por pregunta, filtrar por estado, avanzar entre páginas y abrir el detalle. El listado, el detalle y la reapertura de un ejemplo requieren que el registro pertenezca al usuario y a la empresa de la sesión. Los registros previos de demostración que existían solamente en el navegador quedan fuera del historial de la plataforma.
 
-El detalle de una pregunta pendiente no presenta resultados ni SQL generados.
-
-El detalle de un ejemplo permite acceder a su demostración cuando el ejemplo correspondiente está disponible.
+El detalle de una lectura completada desde Consultas muestra las filas guardadas y el SQL ejecutado. El detalle de una pregunta pendiente muestra su estado. Los ejemplos conservan el enlace a su demostración.
 
 ### 8.7. Reportes
 
-Desde un resultado de Tienda Demo con filas, elegir **Guardar reporte**. Cada consulta tiene un solo reporte. Si está guardado, el servidor abre ese mismo reporte. Los ejemplos preparados conservan una copia de sus filas cuando se guarda el reporte por primera vez.
+Desde el detalle de una consulta completada o un ejemplo de Tienda Demo con filas, elegir **Guardar reporte**. Cada consulta tiene un solo reporte. Si está guardado, el servidor abre ese mismo reporte. Los ejemplos preparados conservan una copia de sus filas cuando se guarda el reporte por primera vez.
 
 En **Reportes**, el propietario puede ver la tabla y el gráfico, editar el título y la descripción, descargar un CSV en UTF-8 o eliminar el reporte. La descarga usa las filas guardadas de la consulta original. Eliminar el reporte conserva la consulta y su resultado.
 
@@ -652,7 +650,7 @@ py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\
 
 La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
 
-La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, la persistencia de preguntas, los cuatro ejemplos de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
+La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, el envío de preguntas, las cuatro lecturas de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
 
 ### Comprobación manual
 
@@ -697,7 +695,9 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Consultar o editar un usuario ajeno con la sesión de un administrador | Respuesta 404 y registro intacto |
 | Desactivar a un administrador y consultar una pantalla con su sesión anterior | Se requiere ingresar nuevamente |
 | Desactivar una empresa que tiene un administrador activo | El servidor solicita desactivar primero los administradores activos |
-| Registrar una pregunta y abrir otra sesión con la misma cuenta | La pregunta pendiente aparece en el historial y en el panel |
+| Enviar una pregunta fuera del catálogo y abrir otra sesión con la misma cuenta | La pregunta pendiente aparece en el historial y en el panel |
+| Enviar *Ventas mensuales del primer trimestre de 2025* a Tienda Demo desde Consultas | El detalle muestra las tres filas guardadas y permite guardar un reporte y descargar el CSV |
+| Pedir el número de ventas, o cambiar el período de la pregunta mensual | La pregunta queda pendiente para preservar el significado y el período solicitados |
 | Abrir el detalle de una consulta de otra cuenta | Respuesta 404, incluso entre usuarios de la misma empresa |
 | Registrar un ejemplo y recargar su URL | Aparece una sola entrada de ejemplo, con acceso desde el historial |
 | Ejecutar un ejemplo con la cuenta de lectura | Ejemplos muestra las filas de Tienda Demo y el historial conserva la ejecución |

@@ -2,6 +2,10 @@
   "mensual": {
     "id": "mensual",
     "pregunta": "¿Cuál fue el total vendido por mes entre enero y marzo de 2025?",
+    "variantes": [
+      "¿Cuánto vendimos por mes en el primer trimestre de 2025?",
+      "Ventas mensuales del primer trimestre de 2025"
+    ],
     "titulo": "Ventas del primer trimestre de 2025",
     "columnas": [
       "Mes",
@@ -28,6 +32,10 @@
   "productos": {
     "id": "productos",
     "pregunta": "¿Cuáles son los cinco productos más vendidos en el primer trimestre de 2025?",
+    "variantes": [
+      "¿Cuáles son los 5 productos más vendidos en el primer trimestre de 2025?",
+      "Cinco productos más vendidos del primer trimestre de 2025"
+    ],
     "titulo": "Productos más vendidos · Primer trimestre de 2025",
     "columnas": [
       "Producto",
@@ -62,6 +70,7 @@
   "ciudades": {
     "id": "ciudades",
     "pregunta": "¿Cuánto vendimos por ciudad en el primer trimestre de 2025?",
+    "variantes": ["Ventas por ciudad del primer trimestre de 2025"],
     "titulo": "Ventas por ciudad · Primer trimestre de 2025",
     "columnas": [
       "Ciudad",
@@ -88,6 +97,7 @@
   "vacio": {
     "id": "vacio",
     "pregunta": "¿Cuánto vendimos durante 2024?",
+    "variantes": ["Total vendido en 2024", "¿Cuánto se vendió en 2024?"],
     "titulo": "Ventas de 2024",
     "columnas": [
       "Mes",

@@ -453,6 +453,8 @@ def probar(entorno, opciones, casos):
             f"WHERE id={id_consulta};"
         )
         verificar(resultado == "Rechazada\tRechazada", "La lectura con una columna deshabilitada no fue rechazada.")
+        destino = usuario.enviar(APP + "consultas.php", {"fuente": 1, "pregunta": "Ventas mensuales del primer trimestre de 2025"})
+        usuario.pedir(destino.removeprefix(PREFIJO_WEB), contiene="El esquema no autoriza", excluye="Guardar reporte")
         admin.enviar(ruta, {"revision": original.revision, "seleccion": json.dumps(original.permisos)}, 409)
         actual = FormularioEsquema(admin.pedir(ruta)[0])
         admin.enviar(ruta, {"revision": actual.revision, "seleccion": json.dumps(original.permisos)})
@@ -461,6 +463,64 @@ def probar(entorno, opciones, casos):
     caso("ESQ-01", "Configuración de permisos del esquema",
          "Deshabilitar total_importe e intentar ejecutar el escenario mensual",
          "Rechazar la consulta y evitar sobrescribir permisos con una revisión desactualizada.", validar_esquema)
+
+    def consulta_con_resultado():
+        ruta = APP + "consultas.php"
+        reportes = APP + "reportes.php"
+        usuario.pedir(ruta + "?ejemplo=mensual", contiene="¿Cuál fue el total vendido por mes entre enero y marzo de 2025?")
+        pregunta = "¿CUÁNTO   VENDIMOS POR MES EN EL PRIMER TRIMESTRE DE 2025?"
+        destino = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
+        id_consulta = id_redireccion(destino, "consulta")
+        html, _, _ = nueva_sesion.pedir(destino, contiene=pregunta)
+        verificar(all(valor in html for valor in ("Guardar reporte", "SUM(total_importe)", "2025-03", "1214")),
+                  "La pregunta compatible no mostró las filas y el SQL de la lectura.")
+        estado = entorno.sql("SELECT tipo,estado,estado_validacion,fecha_finalizacion IS NOT NULL "
+                              f"FROM querybi_ai_pagina.historial_consultas WHERE id={id_consulta};")
+        verificar(estado == "pregunta\tCompletada\tValida\t1", "La ejecución no quedó registrada como pregunta propia.")
+        nueva_sesion.pedir(APP + "historial.php?estado=Completada", contiene=pregunta)
+        admin.pedir(destino, 404)
+        otra_empresa.pedir(destino, 404)
+
+        reporte = usuario.enviar(reportes, {"accion": "guardar", "consulta": id_consulta}, formulario=destino)
+        id_reporte = id_redireccion(reporte, "reporte")
+        _, _, csv_reporte = usuario.pedir(f"{reportes}?descargar={id_reporte}")
+        filas = list(csv.reader(io.StringIO(csv_reporte.decode("utf-8-sig"))))
+        verificar(filas[0] == ["Mes", "Ventas (S/)"] and [Decimal(fila[1]) for fila in filas[1:]] == [347, 844, 1214],
+                  "El CSV de la pregunta propia no contiene los tres importes guardados.")
+        for texto, esperado in (("Cinco productos más vendidos del primer trimestre de 2025", "Lapicero"),
+                                ("Ventas por ciudad del primer trimestre de 2025", "Arequipa")):
+            lectura = usuario.enviar(ruta, {"fuente": 1, "pregunta": texto}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(lectura, contiene=esperado)
+
+        distintas = (
+            "¿Cuántas ventas hubo por mes en el primer trimestre de 2025?",
+            "¿Cuánto vendimos por mes en el primer trimestre de 2026?",
+            "¿Cuáles son los diez productos más vendidos en el primer trimestre de 2025?",
+        )
+        for texto in distintas:
+            pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": texto}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(pendiente, contiene="Pregunta registrada como pendiente", excluye="Guardar reporte")
+        ajena = {"fuente": fuente_creada["id"], "pregunta": pregunta}
+        usuario.enviar(ruta, ajena, 422, "fuente habilitada de tu empresa")
+        propia = otra_empresa.enviar(ruta, ajena).removeprefix(PREFIJO_WEB)
+        otra_empresa.pedir(propia, contiene="Pregunta registrada como pendiente", excluye="Guardar reporte")
+        vacio = usuario.enviar(ruta, {"fuente": 1, "pregunta": "Total vendido en 2024"}).removeprefix(PREFIJO_WEB)
+        usuario.pedir(vacio, contiene="La consulta se ejecutó y no devolvió filas", excluye="Guardar reporte")
+
+        lector = entorno.app / "servidor" / "lectura.local.php"
+        respaldo_lector = entorno.carpeta / "lector-pausado.php"
+        lector.replace(respaldo_lector)
+        try:
+            pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(pendiente, contiene="Habilita la conexión de lectura de Tienda Demo", excluye="Guardar reporte")
+        finally:
+            respaldo_lector.replace(lector)
+        return "Pregunta compatible completada con CSV. Otras formulaciones, fuentes o falta de lector mantienen el registro pendiente."
+
+    caso("CON-02", "Preguntas compatibles, lectura y reporte",
+         "Enviar una pregunta con mayúsculas y espacios extra, guardar su reporte y probar consultas sin lectura",
+         "Mostrar las filas reales en el detalle y el CSV; mantener los permisos y el estado pendiente cuando corresponda.",
+         consulta_con_resultado)
 
     def lectura():
         esperados = {
