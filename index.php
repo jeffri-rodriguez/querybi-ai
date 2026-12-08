@@ -1,3 +1,3 @@
 <?php
-header('Location: cliente/index.html', true, 302);
+header('Location: presentacion/index.html', true, 302);
 exit;

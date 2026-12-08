@@ -4,7 +4,7 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript y PHP. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
+El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor de tres capas con HTML, CSS, JavaScript y PHP. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
@@ -39,34 +39,21 @@ La web pública presenta la experiencia del producto completo, con una identidad
 
 El rediseño público no cambia las funciones de los paneles ni añade por sí mismo integración con IA. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
-## 2. Arquitectura cliente-servidor
+## 2. Arquitectura cliente-servidor de tres capas
 
-Se mantiene la arquitectura cliente-servidor indicada por el docente para el primer avance. La organización de carpetas distingue los recursos estáticos del código procesado en el servidor.
+El navegador envía solicitudes HTTP a Apache, que ejecuta las páginas PHP. En el servidor, la presentación llama a la lógica de negocio y esta utiliza la capa de acceso a datos. PDO comunica esa última capa con MySQL o MariaDB.
 
-### Cliente
+| Capa | Carpeta | Responsabilidad |
+|---|---|---|
+| Presentación | `presentacion/` | Páginas públicas, vistas PHP, formularios, navegación, estilos y JavaScript. Recibe las solicitudes HTTP y muestra los resultados. |
+| Lógica de negocio | `logica-negocio/` | Autenticación, validaciones, reglas de las empresas, permisos del esquema, selección de consultas de lectura y gestión de reportes. |
+| Acceso a datos | `acceso-datos/` | Conexiones PDO, consultas parametrizadas, transacciones y configuración de ambas bases. |
 
-El navegador:
+**Flujo de una consulta.** El navegador envía la pregunta desde Consultas. PHP comprueba la sesión y la fuente. La capa de negocio selecciona una consulta autorizada, la capa de datos la ejecuta y guarda sus filas, y la vista presenta el resultado y la opción de generar un reporte.
 
-- Muestra el HTML y los estilos CSS.
-- Ejecuta JavaScript para menús, formularios, filtros, gráficos y búsqueda de ayuda.
-- Mantiene en `localStorage` las preferencias de presentación.
-- Presenta los resultados preparados de demostración.
+En XAMPP, Apache, PHP y MariaDB pueden ejecutarse en el mismo equipo. Las tres capas describen las responsabilidades del código. La comprobación de roles se aplica también al abrir directamente una página protegida.
 
-### Servidor
-
-PHP:
-
-- Consulta las cuentas de MariaDB y verifica sus contraseñas con `password_verify`.
-- Crea, mantiene y cierra la sesión.
-- Comprueba la identidad, el rol y el estado de la empresa antes de entregar páginas protegidas.
-- Valida, registra y edita fuentes mediante PDO, consultas preparadas y protección CSRF.
-- Restringe las fuentes y sus metadatos a la empresa de la sesión.
-- Registra y edita empresas y cuentas con validaciones del lado servidor, protección CSRF y transacciones para cambios de estado.
-- Genera la navegación y el contexto de las pantallas internas.
-
-Las páginas PHP están dentro de `servidor/`: se procesan allí y entregan HTML al navegador. Su ubicación no impide que formen parte de la interfaz visible.
-
-Las comprobaciones por rol se realizan también al solicitar directamente una URL; ocultar un enlace del menú no es el mecanismo de autorización.
+Con `AllowOverride AuthConfig` o `AllowOverride All` en Apache, los archivos `.htaccess` de `logica-negocio/` y `acceso-datos/` bloquean las peticiones HTTP directas a esas carpetas. Las páginas acceden a esos archivos mediante PHP en el servidor.
 
 ### Almacenamiento
 
@@ -75,9 +62,7 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
 | Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos, consultas, resultados y reportes |
 | Archivo JSON de ejemplos | Preguntas, resultados y SQL preparados |
-| `localStorage` | Preferencias de presentación |
-
-`localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
+| `localStorage` | Preferencias de presentación por navegador |
 
 ## 3. Tecnologías
 
@@ -129,135 +114,31 @@ Las páginas públicas también están disponibles sin sesión. El rol de la cue
 
 ## 5. Estructura de carpetas
 
-Las rutas siguientes se interpretan desde la raíz del proyecto:
-
 ```text
 querybi-ai/
-    index.php
-    README.md
-    .gitignore
-    scriptBD_compatible.sql
-
-    pruebas/
-        verificar.py
-
-    cliente/
-        index.html
-
-        paginas/
-            producto.html
-            como-funciona.html
-            nosotros.html
-            ayuda.html
-            recuperar-contrasena.html
-
-        assets/
-            css/
-                sitio-publico.css
-                estilos.css
-                publico.css
-                acceso.css
-                aplicacion.css
-                consultas.css
-                administracion.css
-
-            js/
-                sitio-publico.js
-                principal.js
-                panel.js
-                ejemplos.js
-                graficos.js
-                reportes.js
-                perfil.js
-                esquema.js
-                catalogo-esquema.js
-                plataforma.js
-
-            datos/
-                ejemplos.json
-
-            imagenes/
-                logo.svg
-                favicon.svg
-
-    servidor/
-        configuracion.local.php
-
-        compartido/
-            sesion.php
-            base-datos.php
-            consultas.php
-            fuentes.php
-            esquema.php
-            catalogo-esquema.php
-            gestion.php
-            lectura.php
-            reportes.php
-            navegacion.php
-            vista-fuentes.php
-            vista-gestion.php
-            tabla-consultas.php
-            pie-marca.php
-
-        acceso/
-            login.php
-            salir.php
-
-        aplicacion/
-            panel.php
-            consultas.php
-            detalle-consulta.php
-            ejemplos.php
-            historial.php
-            reportes.php
-            perfil.php
-
-        administracion/
-            fuentes.php
-            configurar-fuente.php
-            detalle-fuente.php
-            esquema.php
-            catalogo-esquema.php
-            usuarios.php
-
-        plataforma/
-            panel.php
-            empresas.php
-            administradores.php
+├── index.php                    # Entrada de la aplicación
+├── presentacion/               # Interfaz y solicitudes HTTP
+│   ├── index.html
+│   ├── paginas/                # Sitio público
+│   ├── assets/                 # CSS, JavaScript e imágenes
+│   ├── acceso/                 # Ingreso y cierre de sesión
+│   ├── aplicacion/             # Consultas, historial, reportes y perfil
+│   ├── administracion/         # Fuentes, esquema y usuarios
+│   ├── plataforma/             # Empresas y administradores
+│   └── compartido/             # Vistas, navegación y utilidades HTTP
+├── logica-negocio/              # Autenticación, reglas y flujos de la aplicación
+├── acceso-datos/                # Conexiones, SQL en PHP y datos de ejemplo
+│   ├── base-datos.php           # Conexión PDO y transacciones de la plataforma
+│   ├── configuracion.local.php # Ajustes de la plataforma
+│   ├── lectura.php             # Conexión y consultas de Tienda Demo
+│   └── ejemplos.json           # Datos de demostración
+├── scriptBD_compatible.sql      # Instalación y actualización de ambas bases
+├── pruebas/verificar.py         # Pruebas de integración
+├── prueba_conexion.php         # Diagnóstico local
+└── README.md
 ```
 
-### Responsabilidades
-
-| Ubicación | Responsabilidad |
-|---|---|
-| `index.php` | Punto de entrada que redirige a `cliente/index.html` |
-| `cliente/index.html` | Portada pública |
-| `cliente/paginas/` | Producto, funcionamiento, empresa, ayuda y recuperación informativa |
-| `cliente/assets/` | CSS, JavaScript, datos ilustrativos e imágenes |
-| `servidor/acceso/` | Procesamiento del ingreso y la salida |
-| `servidor/aplicacion/` | Páginas PHP del espacio empresarial y del perfil |
-| `servidor/administracion/` | Administración de fuentes, esquema y usuarios de empresa |
-| `servidor/plataforma/` | Páginas del superadministrador |
-| `servidor/compartido/` | Sesiones, conexión PDO, gestión de fuentes y cuentas, y vistas compartidas |
-| `servidor/configuracion.local.php` | Configuración única de la conexión de la plataforma |
-
-### Archivos principales
-
-- `servidor/compartido/sesion.php`: sesión, comprobación de roles, contexto y utilidades de URL.
-- `servidor/compartido/base-datos.php`: conexión PDO; carga la configuración desde la carpeta superior.
-- `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes.
-- `servidor/compartido/esquema.php`: lectura y guardado de permisos del esquema por empresa y fuente.
-- `servidor/compartido/catalogo-esquema.php`: registro y edición de metadatos de una fuente.
-- `servidor/compartido/navegacion.php`: encabezado y menú según el rol.
-- `servidor/compartido/vista-fuentes.php`: listado, formulario y detalle de fuentes.
-- `servidor/compartido/gestion.php`: permisos, validaciones y operaciones de empresas y cuentas.
-- `servidor/compartido/vista-gestion.php`: listados, detalles y formularios de las áreas de gestión.
-- `servidor/compartido/pie-marca.php`: fragmento de marca compartido por el pie del login y de los módulos internos; se inserta dentro del footer existente y conserva sus notas técnicas.
-- `cliente/assets/css/sitio-publico.css`: diseño exclusivo de las cinco páginas públicas principales.
-- `cliente/assets/js/sitio-publico.js`: menú público, ejemplos de Inicio y búsqueda en Ayuda.
-- `cliente/assets/js/principal.js`: utilidades y almacenamiento de los módulos internos.
-
-`publico.css` se conserva porque la página de recuperación todavía utiliza ese diseño. Los estilos de acceso y de los paneles mantienen sus archivos propios.
+Los módulos de fuentes, esquema, gestión, consultas y reportes tienen sus reglas en `logica-negocio/` y sus operaciones de persistencia en `acceso-datos/`. El archivo `acceso-datos/lectura.local.php` se crea con los datos del entorno al habilitar Tienda Demo.
 
 ## 6. Instalación local con XAMPP
 
@@ -333,7 +214,7 @@ El valor inicial `querybi_lector_demo` identifica la cuenta de lectura que puede
 Utilizar el archivo existente:
 
 ```text
-servidor/configuracion.local.php
+acceso-datos/configuracion.local.php
 ```
 
 El archivo incluido en Git sirve como configuración inicial de desarrollo. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor.
@@ -367,27 +248,27 @@ Las credenciales asignadas por el profesor se conservan en la copia configurada 
 
 ### 6.5. Ejecutar con Apache de XAMPP
 
-1. Colocar `index.php`, `cliente/` y `servidor/` en `C:/xampp/htdocs/querybi-ai/`.
-2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `servidor/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
+1. Colocar `index.php`, `presentacion/`, `logica-negocio/` y `acceso-datos/` en `C:/xampp/htdocs/querybi-ai/`.
+2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `acceso-datos/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
 3. Abrir la raíz del proyecto.
 
 ```text
 http://localhost/querybi-ai/
 ```
 
-El `index.php` de la raíz redirige a `cliente/index.html`.
+El `index.php` de la raíz redirige a `presentacion/index.html`.
 
 Para acceder directamente al ingreso:
 
 ```text
-http://localhost/querybi-ai/servidor/acceso/login.php
+http://localhost/querybi-ai/presentacion/acceso/login.php
 ```
 
-Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si se cambia el nombre o el puerto de Apache, ajustar la URL. El puerto de MariaDB se configura en `servidor/configuracion.local.php`.
+Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si se cambia el nombre o el puerto de Apache, ajustar la URL. El puerto de MariaDB se configura en `acceso-datos/configuracion.local.php`.
 
 ### 6.6. Consideraciones de ejecución
 
-- Ejecutar el proyecto completo desde su raíz, conservando ambas carpetas principales.
+- Ejecutar el proyecto completo desde su raíz, conservando las tres carpetas principales.
 - Abrir la aplicación mediante HTTP en el servidor PHP; `file://` no ejecuta PHP.
 - Live Server por sí solo no procesa el login ni las páginas protegidas.
 - Mantener el mismo host y puerto durante las pruebas: `localStorage` depende del origen utilizado.
@@ -397,7 +278,7 @@ Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si
 ### 6.7. Habilitar la lectura de Tienda Demo
 
 1. Importar el único `scriptBD_compatible.sql`. Al final del archivo están las sentencias para crear `querybi_lector_demo` y otorgarle `SELECT` sobre las columnas requeridas. El administrador de MySQL o MariaDB ejecuta esas sentencias con una contraseña propia y el origen desde el que se conecta PHP.
-2. Crear `servidor/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
+2. Crear `acceso-datos/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
 
    ```php
    <?php
@@ -444,11 +325,11 @@ La presentación principal comprende cinco páginas:
 
 | Página | Archivo | Contenido |
 |---|---|---|
-| Inicio | `cliente/index.html` | Propuesta del producto, ejemplo interactivo, funciones, recorrido y casos de uso |
-| Producto | `cliente/paginas/producto.html` | Fuentes, esquema, IA, SQL, visualizaciones, reportes y responsabilidades del equipo |
-| Cómo funciona | `cliente/paginas/como-funciona.html` | Conectar, configurar, preguntar y explorar resultados |
-| Nosotros | `cliente/paginas/nosotros.html` | Propósito de la marca, principios y enfoque de trabajo |
-| Ayuda | `cliente/paginas/ayuda.html` | 20 preguntas en cinco categorías y búsqueda local |
+| Inicio | `presentacion/index.html` | Propuesta del producto, ejemplo interactivo, funciones, recorrido y casos de uso |
+| Producto | `presentacion/paginas/producto.html` | Fuentes, esquema, IA, SQL, visualizaciones, reportes y responsabilidades del equipo |
+| Cómo funciona | `presentacion/paginas/como-funciona.html` | Conectar, configurar, preguntar y explorar resultados |
+| Nosotros | `presentacion/paginas/nosotros.html` | Propósito de la marca, principios y enfoque de trabajo |
+| Ayuda | `presentacion/paginas/ayuda.html` | 20 preguntas en cinco categorías y búsqueda local |
 
 Se utiliza una presentación de producto completo, según el enfoque del frontend solicitado para el curso. La descripción comercial de una función no acredita que su integración de servidor esté terminada en el primer hito; su estado real aparece en este README.
 
@@ -506,7 +387,7 @@ Las preguntas fuera del catálogo, las enviadas a otras fuentes y las consultas 
 
 ### 8.5. Ejemplos de consultas
 
-**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `cliente/assets/datos/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
+**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `acceso-datos/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
 
 El servidor elige el SQL por el identificador del ejemplo y verifica los permisos de las tablas, las columnas y las uniones requeridas para la fuente 1 de la empresa. La ejecución usa la cuenta lectora, una transacción de solo lectura, un límite SQL de 2 segundos y un máximo de 100 filas guardadas. El escenario de productos devuelve hasta cinco.
 
@@ -905,8 +786,8 @@ La instalación del curso usa MySQL en Laragon. Confirmar la versión del servic
 ### Transferencia de la aplicación
 
 1. Comprobar el funcionamiento local.
-2. Subir por FTP `index.php`, `cliente/` y `servidor/` a la carpeta web asignada, conservando la estructura y los nombres exactos. En actualizaciones, conservar las copias de `servidor/configuracion.local.php` y `servidor/lectura.local.php` ya configuradas en el destino.
-3. Configurar en el destino `servidor/configuracion.local.php` con los datos de la plataforma y `servidor/lectura.local.php` con los de Tienda Demo. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+2. Subir por FTP `index.php`, `presentacion/`, `logica-negocio/` y `acceso-datos/` a la carpeta web asignada, conservando la estructura, los nombres exactos y los archivos `.htaccess` de las carpetas internas. En actualizaciones, conservar los archivos `configuracion.local.php` y `lectura.local.php` del servidor y ubicarlos en `acceso-datos/`.
+3. Configurar en el destino `acceso-datos/configuracion.local.php` con los datos de la plataforma y `acceso-datos/lectura.local.php` con los de Tienda Demo. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
 4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
 
 ### Verificación en el destino
@@ -930,7 +811,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | El login muestra servicio no disponible | Servicio MySQL o MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
 | La raíz no abre correctamente en XAMPP | Apache iniciado en el panel de XAMPP, puerto HTTP correcto y `index.php` en `C:/xampp/htdocs/querybi-ai/` |
 | El navegador descarga PHP o muestra su código | El servidor utilizado no está procesando PHP |
-| CSS, JavaScript o imágenes no aparecen | Estructura `cliente/assets/`, rutas relativas, nombres exactos y recarga forzada |
+| CSS, JavaScript o imágenes no aparecen | Estructura `presentacion/assets/`, rutas relativas, nombres exactos y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
 | El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
 | Una fuente nueva tiene el esquema vacío | Abrir Esquema y permisos y registrar sus tablas, campos y relaciones |

@@ -25,10 +25,10 @@ from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcesso
 PROYECTO = Path(__file__).resolve().parents[1]
 ARCHIVO_SQL = PROYECTO / "scriptBD_compatible.sql"
 PREFIJO_WEB = "/querybi-ai/"
-APP = "servidor/aplicacion/"
-ADM = "servidor/administracion/"
-PLATAFORMA = "servidor/plataforma/"
-LOGIN = "servidor/acceso/login.php"
+APP = "presentacion/aplicacion/"
+ADM = "presentacion/administracion/"
+PLATAFORMA = "presentacion/plataforma/"
+LOGIN = "presentacion/acceso/login.php"
 CREAR = "?accion=nuevo"
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -89,7 +89,7 @@ class Entorno:
         self.web = carpeta / "web"
         self.app = self.web / "querybi-ai"
         self.app.mkdir(parents=True)
-        for nombre in ("cliente", "servidor"):
+        for nombre in ("presentacion", "logica-negocio", "acceso-datos"):
             shutil.copytree(
                 PROYECTO / nombre, self.app / nombre,
                 ignore=shutil.ignore_patterns("configuracion.local.php", "lectura.local.php"),
@@ -154,7 +154,7 @@ class Entorno:
     def escribir_configuracion(self, archivo, campo_base, base, usuario, clave):
         valores = f"'host'=>'127.0.0.1','puerto'=>{self.puerto_db},'{campo_base}'=>'{base}',"
         valores += f"'usuario'=>'{usuario}','clave'=>'{clave}'"
-        (self.app / "servidor" / archivo).write_text(
+        (self.app / "acceso-datos" / archivo).write_text(
             "<?php\nif (!defined('QBI_SERVIDOR')) { http_response_code(403); exit; }\n"
             f"return [{valores}];\n", encoding="utf-8",
         )
@@ -268,12 +268,16 @@ def probar(entorno, opciones, casos):
 
     def acceso():
         _, cabeceras, _ = visitante.pedir("", 302)
-        verificar(cabeceras.get("Location") == "cliente/index.html", "La raíz no abre la portada.")
-        visitante.pedir("cliente/index.html", contiene="QueryBI AI")
+        verificar(cabeceras.get("Location") == "presentacion/index.html", "La raíz no abre la portada.")
+        visitante.pedir("presentacion/index.html", contiene='href="acceso/login.php"')
+        for pagina in ("producto", "como-funciona", "nosotros", "ayuda", "recuperar-contrasena"):
+            visitante.pedir(f"presentacion/paginas/{pagina}.html", contiene='href="../acceso/login.php"')
+        visitante.pedir("presentacion/assets/css/estilos.css")
         for ruta in ("scriptBD_compatible.sql", "README.md", "pruebas/verificar.py"):
             visitante.pedir(ruta, 404)
-        visitante.pedir("servidor/configuracion.local.php", 403)
-        visitante.pedir("servidor/lectura.local.php", 403)
+        for interno in ("presentacion/compartido/sesion.php", "logica-negocio/consultas.php", "acceso-datos/base-datos.php",
+                        "acceso-datos/configuracion.local.php", "acceso-datos/lectura.local.php"):
+            visitante.pedir(interno, 403)
         visitante.pedir(APP + "historial.php", 303)
         superadmin.entrar("superadmin@querybi.test", "SuperDemo2026!", PLATAFORMA + "panel.php")
         admin.entrar("admin@tienda.test", "AdminDemo2026!")
@@ -507,14 +511,19 @@ def probar(entorno, opciones, casos):
         vacio = usuario.enviar(ruta, {"fuente": 1, "pregunta": "Total vendido en 2024"}).removeprefix(PREFIJO_WEB)
         usuario.pedir(vacio, contiene="La consulta se ejecutó y no devolvió filas", excluye="Guardar reporte")
 
-        lector = entorno.app / "servidor" / "lectura.local.php"
+        lector = entorno.app / "acceso-datos" / "lectura.local.php"
+        lector_anterior = entorno.app / "servidor" / "lectura.local.php"
+        lector_anterior.parent.mkdir()
         respaldo_lector = entorno.carpeta / "lector-pausado.php"
-        lector.replace(respaldo_lector)
+        lector.replace(lector_anterior)
         try:
+            anterior = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(anterior, contiene="Resultado de la consulta")
+            lector_anterior.replace(respaldo_lector)
             pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
             usuario.pedir(pendiente, contiene="Habilita la conexión de lectura de Tienda Demo", excluye="Guardar reporte")
         finally:
-            respaldo_lector.replace(lector)
+            (respaldo_lector if respaldo_lector.exists() else lector_anterior).replace(lector)
         return "Pregunta compatible completada con CSV. Otras formulaciones, fuentes o falta de lector mantienen el registro pendiente."
 
     caso("CON-02", "Preguntas compatibles, lectura y reporte",

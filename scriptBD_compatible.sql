@@ -624,7 +624,7 @@ SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
 
 -- Cuenta de lectura opcional para Tienda Demo.
 -- Ejecutar estas sentencias como administrador de la BD despues de la importacion.
--- Elegir una clave propia y guardarla en servidor/lectura.local.php, fuera de Git.
+-- Elegir una clave propia y guardarla en acceso-datos/lectura.local.php, fuera de Git.
 -- Si PHP se conecta desde otro equipo, autorizar ese origen en lugar de localhost.
 -- CREATE USER 'querybi_lector_demo'@'localhost' IDENTIFIED BY 'REEMPLAZAR_CLAVE';
 -- GRANT SELECT (id, fecha_venta, total_importe, cliente_id) ON db_empresa_demo.ventas TO 'querybi_lector_demo'@'localhost';
