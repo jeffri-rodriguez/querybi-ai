@@ -4,13 +4,13 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-Este repositorio corresponde al primer hito. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript, PHP y MariaDB. La autenticación, las restricciones de acceso por rol y la gestión persistente de fuentes están implementadas. Otras funciones conservan almacenamiento local o resultados preparados.
+El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor con HTML, CSS, JavaScript y PHP. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
 ## 1. Estado actual del proyecto
 
-| Componente | Estado técnico del primer hito |
+| Componente | Estado técnico actual |
 |---|---|
 | Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros y Ayuda renovados |
 | Navegación pública | Enlaces, menú móvil y accesos al login |
@@ -18,23 +18,24 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
 | Inicio y cierre de sesión | Sesiones PHP con cuentas verificadas en MariaDB |
 | Restricción de acceso por rol | Validación en PHP; cuenta, rol y estado de la empresa revisados en cada solicitud protegida |
-| Panel empresarial | Indicadores y actividad correspondientes a los registros locales de la cuenta |
+| Panel empresarial | Consultas, reportes y actividad del usuario desde la base de datos |
+| Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
-| Preguntas libres | Registro local; quedan con estado Pendiente |
-| Ejemplos internos | Resultados, gráficos y SQL preparados; sujetos a la disponibilidad de la fuente inicial |
-| Historial y detalle | Almacenamiento local en el navegador |
-| Reportes | Guardado local, vista previa y exportación CSV de ejemplos |
+| Preguntas escritas | Lectura de preguntas compatibles con Tienda Demo y registro de las demás como pendientes |
+| Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
+| Historial y detalle | Consultas, filtros y paginación desde la base de datos |
+| Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
 | Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
-| Esquema | Metadatos leídos desde MariaDB; selección de tablas y campos guardada localmente |
-| Permisos sobre consultas SQL | Aplicación durante la ejecución pendiente; el control de acceso a las páginas por rol sí funciona |
-| Empresas y administradores | Catálogos locales del superadministrador; no modifican las cuentas reales de ingreso |
-| Usuarios empresariales | Catálogo local del administrador; no crea cuentas de acceso en MariaDB |
+| Esquema | Registro y edición de tablas, campos y relaciones, con permisos por fuente |
+| Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
+| Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
+| Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
 | Mi perfil | Datos de sesión y preferencias locales de presentación |
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
-| Conexión efectiva a fuentes empresariales | Pendiente; guardar una fuente registra su configuración |
-| Generación de SQL con IA y validación en el servidor | Pendientes de integración funcional |
-| Ejecución SQL contra la tienda u otras bases empresariales | Pendiente |
+| Conexión efectiva a fuentes empresariales | Tienda Demo con una cuenta lectora configurada en el servidor |
+| Generación de SQL con IA | Pospuesta |
+| Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
 El rediseño público no cambia las funciones de los paneles ni añade por sí mismo integración con IA. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
@@ -48,7 +49,7 @@ El navegador:
 
 - Muestra el HTML y los estilos CSS.
 - Ejecuta JavaScript para menús, formularios, filtros, gráficos y búsqueda de ayuda.
-- Mantiene en `localStorage` los registros de los módulos que todavía son locales.
+- Mantiene en `localStorage` las preferencias de presentación.
 - Presenta los resultados preparados de demostración.
 
 ### Servidor
@@ -60,6 +61,7 @@ PHP:
 - Comprueba la identidad, el rol y el estado de la empresa antes de entregar páginas protegidas.
 - Valida, registra y edita fuentes mediante PDO, consultas preparadas y protección CSRF.
 - Restringe las fuentes y sus metadatos a la empresa de la sesión.
+- Registra y edita empresas y cuentas con validaciones del lado servidor, protección CSRF y transacciones para cambios de estado.
 - Genera la navegación y el contexto de las pantallas internas.
 
 Las páginas PHP están dentro de `servidor/`: se procesan allí y entregan HTML al navegador. Su ubicación no impide que formen parte de la interfaz visible.
@@ -71,9 +73,9 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 | Mecanismo | Uso actual |
 |---|---|
 | Sesión PHP | Identidad y contexto de la cuenta autenticada |
-| MariaDB de la plataforma | Cuentas, estado de empresas, fuentes y metadatos registrados |
-| Archivos JavaScript de datos | Conjuntos de ejemplo y catálogos locales iniciales |
-| `localStorage` | Preguntas, historial, reportes, catálogos locales, selección del esquema y preferencias |
+| Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos, consultas, resultados y reportes |
+| Archivo JSON de ejemplos | Preguntas, resultados y SQL preparados |
+| `localStorage` | Preferencias de presentación |
 
 `localStorage` conserva información entre visitas en un mismo navegador, pero no proporciona almacenamiento compartido entre dispositivos ni constituye una autoridad para autenticar o autorizar usuarios.
 
@@ -83,11 +85,11 @@ Las comprobaciones por rol se realizan también al solicitar directamente una UR
 - CSS3 en archivos externos para la presentación.
 - JavaScript para las interacciones y el almacenamiento local.
 - PHP para las sesiones, las páginas protegidas y las operaciones del servidor.
-- PDO y `pdo_mysql` para acceder a MariaDB.
-- MariaDB 10.4.32, utilizado en el entorno XAMPP del proyecto.
+- PDO y `pdo_mysql` para acceder a MySQL y MariaDB.
+- MariaDB 10.4.32 en XAMPP y MySQL 8.4.13 en la verificación de compatibilidad.
 - Git y GitHub para el control de versiones y la integración del código.
 
-La versión del primer hito se ejecuta sin un framework de aplicación y no requiere instalar dependencias mediante npm o Composer. Laravel/MVC se contempla para el segundo avance.
+El segundo avance mantiene el backend en PHP con arquitectura cliente-servidor y se ejecuta sin dependencias de npm o Composer. La integración con IA se pospone.
 
 ## 4. Roles y acceso
 
@@ -95,13 +97,13 @@ La versión del primer hito se ejecuta sin un framework de aplicación y no requ
 
 Accede al panel general, Empresas, Administradores, Mi perfil y Ayuda. Su función es la gestión de la plataforma; no recibe acceso automático al espacio de análisis ni a la administración interna de las empresas.
 
-Empresas y Administradores son catálogos locales de demostración. Su creación o edición no modifica las tablas de cuentas ni el estado de las empresas en MariaDB.
+Desde Empresas y Administradores, puede registrar y editar organizaciones y cuentas de administrador, y gestionar sus estados en MariaDB.
 
 ### Administrador de empresa
 
 Accede al panel empresarial, Consultas, Ejemplos, Historial, Reportes, Fuentes de datos, Esquema y permisos, Usuarios, Mi perfil y Ayuda.
 
-Las fuentes se gestionan con persistencia y separación por empresa. Los registros de Usuarios son locales, tienen el rol Usuario y se asocian a la empresa de la sesión; todavía no generan cuentas reales de ingreso.
+Las fuentes y las cuentas de Usuario se gestionan con persistencia y separación por empresa. El servidor toma la empresa de la sesión al registrar un usuario.
 
 ### Usuario de empresa
 
@@ -134,7 +136,10 @@ querybi-ai/
     index.php
     README.md
     .gitignore
-    QueryBI_AI_hito1_XAMPP.sql
+    scriptBD_compatible.sql
+
+    pruebas/
+        verificar.py
 
     cliente/
         index.html
@@ -160,21 +165,16 @@ querybi-ai/
                 sitio-publico.js
                 principal.js
                 panel.js
-                consultas.js
-                detalle-consulta.js
                 ejemplos.js
                 graficos.js
-                historial.js
                 reportes.js
                 perfil.js
                 esquema.js
-                gestion.js
+                catalogo-esquema.js
                 plataforma.js
-                validaciones.js
 
             datos/
-                datos-demo.js
-                esquema-demo.js
+                ejemplos.json
 
             imagenes/
                 logo.svg
@@ -186,10 +186,17 @@ querybi-ai/
         compartido/
             sesion.php
             base-datos.php
+            consultas.php
             fuentes.php
+            esquema.php
+            catalogo-esquema.php
+            gestion.php
+            lectura.php
+            reportes.php
             navegacion.php
             vista-fuentes.php
             vista-gestion.php
+            tabla-consultas.php
             pie-marca.php
 
         acceso/
@@ -210,6 +217,7 @@ querybi-ai/
             configurar-fuente.php
             detalle-fuente.php
             esquema.php
+            catalogo-esquema.php
             usuarios.php
 
         plataforma/
@@ -230,53 +238,66 @@ querybi-ai/
 | `servidor/aplicacion/` | Páginas PHP del espacio empresarial y del perfil |
 | `servidor/administracion/` | Administración de fuentes, esquema y usuarios de empresa |
 | `servidor/plataforma/` | Páginas del superadministrador |
-| `servidor/compartido/` | Sesiones, conexión PDO, operaciones de fuentes y vistas compartidas |
+| `servidor/compartido/` | Sesiones, conexión PDO, gestión de fuentes y cuentas, y vistas compartidas |
 | `servidor/configuracion.local.php` | Configuración única de la conexión de la plataforma |
 
 ### Archivos principales
 
 - `servidor/compartido/sesion.php`: sesión, comprobación de roles, contexto y utilidades de URL.
 - `servidor/compartido/base-datos.php`: conexión PDO; carga la configuración desde la carpeta superior.
-- `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes; lectura del esquema registrado.
+- `servidor/compartido/fuentes.php`: validaciones y operaciones persistentes de fuentes.
+- `servidor/compartido/esquema.php`: lectura y guardado de permisos del esquema por empresa y fuente.
+- `servidor/compartido/catalogo-esquema.php`: registro y edición de metadatos de una fuente.
 - `servidor/compartido/navegacion.php`: encabezado y menú según el rol.
 - `servidor/compartido/vista-fuentes.php`: listado, formulario y detalle de fuentes.
-- `servidor/compartido/vista-gestion.php`: presentación de catálogos administrativos locales.
+- `servidor/compartido/gestion.php`: permisos, validaciones y operaciones de empresas y cuentas.
+- `servidor/compartido/vista-gestion.php`: listados, detalles y formularios de las áreas de gestión.
 - `servidor/compartido/pie-marca.php`: fragmento de marca compartido por el pie del login y de los módulos internos; se inserta dentro del footer existente y conserva sus notas técnicas.
 - `cliente/assets/css/sitio-publico.css`: diseño exclusivo de las cinco páginas públicas principales.
 - `cliente/assets/js/sitio-publico.js`: menú público, ejemplos de Inicio y búsqueda en Ayuda.
 - `cliente/assets/js/principal.js`: utilidades y almacenamiento de los módulos internos.
-- `cliente/assets/datos/esquema-demo.js`: recibe los metadatos enviados por PHP para el editor del esquema.
 
 `publico.css` se conserva porque la página de recuperación todavía utiliza ese diseño. Los estilos de acceso y de los paneles mantienen sus archivos propios.
 
-## 6. Instalación y ejecución
+## 6. Instalación local con XAMPP
 
 ### 6.1. Requisitos
 
-- Un servidor que procese PHP y permita sesiones.
-- Extensiones `PDO` y `pdo_mysql` habilitadas.
-- MariaDB 10.4.32 para utilizar el SQL del entorno XAMPP preparado para el curso.
+- XAMPP para Windows con Apache, PHP y el módulo que el panel llama **MySQL**. En la instalación local del grupo, ese módulo ejecuta MariaDB 10.4.32.
+- Extensiones `PDO` y `pdo_mysql` habilitadas en el PHP de XAMPP.
 - Navegador con JavaScript, cookies y `localStorage` disponibles para los módulos que los utilizan.
 - Git, si se obtiene o actualiza el código desde el repositorio.
 
 ### 6.2. Preparar las bases de datos
 
-1. Iniciar el módulo MySQL de XAMPP, que en este entorno ejecuta MariaDB.
-2. Abrir phpMyAdmin.
-3. Si las dos bases todavía no existen, importar `scriptBD.sql` desde el nivel del servidor.
-4. Comprobar que aparecen `querybi_ai_pagina` y `db_empresa_demo`.
-5. Revisar las tablas, las cuentas iniciales, la fuente y los metadatos creados por el script.
+1. Abrir el panel de XAMPP y pulsar **Start** en **Apache** y **MySQL**.
+2. Abrir `http://localhost/phpmyadmin/`. Si Apache usa otro puerto, añadirlo a la URL.
+3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Este único archivo instala o actualiza las dos bases de datos. Si ya existe una instalación anterior, hacer primero la copia de seguridad descrita abajo.
 
-El script es de instalación inicial. Crea las bases y tablas; no es una migración ni está diseñado para ejecutarse repetidamente. No contiene instrucciones de borrado de las bases existentes.
+#### Instalación nueva
 
-**Si las bases ya están creadas, continuar con la configuración y omitir la importación.** Actualizar el archivo SQL del repositorio no modifica automáticamente una base ya instalada ni elimina los registros que tenía.
+El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+
+#### Actualización de una instalación existente
+
+1. Exportar una copia de `querybi_ai_pagina` antes de actualizar.
+2. Revisar si alguna empresa tiene un RUC pendiente o con formato incorrecto. Completar el RUC que corresponde a cada registro. Para la empresa ficticia precargada con RUC `NULL`, dejar que lo asigne la migración.
+
+   ```sql
+   SELECT id, nombre_empresa
+   FROM querybi_ai_pagina.empresas
+   WHERE ruc IS NULL OR ruc NOT REGEXP '^[0-9]{11}$';
+   ```
+
+3. Importar el mismo `scriptBD_compatible.sql` en una sola sesión. La actualización asigna `00000000001` exclusivamente a la empresa ficticia precargada si todavía tiene el RUC vacío (`NULL`). Reservar ese valor para la demostración. Si la importación devuelve un error, corregir su causa antes de repetirla.
+4. Verificar que `ruc` indique `IS_NULLABLE = NO` y que aparezcan `tipo_dato`, `pregunta_usuario`, `sql_generado`, `fecha_consulta` y `ejemplo_clave`. Reimportar el mismo archivo actualiza una instalación previa del segundo avance y conserva su historial.
 
 ### 6.3. Qué contiene y cómo se utiliza cada base
 
 | Base | Contenido | Uso actual |
 |---|---|---|
-| `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP utiliza cuentas, estado de empresas, fuentes y metadatos. La persistencia de historial, resultados y reportes aún no está integrada. |
-| `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Se crea como conjunto de prueba; su esquema se registra durante la instalación y sus datos sirven como referencia de los ejemplos. La aplicación todavía no ejecuta consultas sobre sus ventas. |
+| `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
+| `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
 La plataforma contiene nueve tablas:
 
@@ -301,13 +322,13 @@ La tienda contiene ocho tablas:
 - `ventas`
 - `detalle_ventas`
 
-El SQL actualizado precarga una empresa, tres cuentas web, una fuente, metadatos del esquema y datos ficticios de la tienda. En una instalación nueva, `historial_consultas`, `resultados_consulta` y `reportes` quedan vacías: las acciones de esos módulos todavía se conservan en el navegador.
+El SQL precarga una empresa, tres cuentas web, una fuente, metadatos y datos ficticios de la tienda. El historial se llena al registrar preguntas o usar los ejemplos. Cada ejecución de lectura satisfactoria guarda sus filas en `resultados_consulta`, incluso cuando la consulta no devuelve filas.
 
-Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de la tienda en la base de la plataforma. En ejecución, la pantalla Esquema lee ese catálogo registrado; no descubre automáticamente una base externa.
+Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar las tablas, columnas y relaciones de Tienda Demo. El administrador puede registrar el esquema de otras fuentes desde la aplicación.
 
-El valor inicial `querybi_lector_demo` de la fuente es un dato de catálogo. El script no crea con ese nombre una cuenta del servidor MariaDB ni configura una conexión empresarial efectiva.
+El valor inicial `querybi_lector_demo` identifica la cuenta de lectura que puede crear el administrador de la base usando las sentencias al final del mismo SQL.
 
-### 6.4. Configuración única
+### 6.4. Conexión de la plataforma
 
 Utilizar el archivo existente:
 
@@ -315,7 +336,7 @@ Utilizar el archivo existente:
 servidor/configuracion.local.php
 ```
 
-El proyecto mantiene este archivo incluido en Git y en la publicación por FTP, según el acuerdo del grupo. Debe contener los datos correspondientes al entorno donde se ejecuta PHP.
+El archivo incluido en Git sirve como configuración inicial de desarrollo. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor.
 
 La estructura de configuración es la siguiente; sustituir los valores de usuario y contraseña por los de la instalación:
 
@@ -330,26 +351,25 @@ return [
     'host' => '127.0.0.1',
     'puerto' => 3306,
     'nombre' => 'querybi_ai_pagina',
-    'usuario' => 'USUARIO_DE_MARIADB',
-    'clave' => 'CONTRASENA_DE_MARIADB'
+    'usuario' => 'USUARIO_DE_LA_BASE',
+    'clave' => 'CONTRASENA_DE_LA_BASE'
 ];
 ```
 
 - `host`: servidor de la base de la plataforma, visto desde PHP.
-- `puerto`: entero, sin comillas, correspondiente al servicio MariaDB.
+- `puerto`: entero, sin comillas, correspondiente al servicio MySQL o MariaDB.
 - `nombre`: base interna de QueryBI; localmente `querybi_ai_pagina`.
 - `usuario` y `clave`: credenciales del servidor de bases de datos, distintas de las cuentas web de demostración.
 
-`nombre` no debe cambiarse a `db_empresa_demo` para realizar las pruebas actuales. La conexión de la plataforma y la futura conexión a una fuente empresarial tienen funciones diferentes.
+`nombre` indica el esquema de la plataforma. La conexión comercial de Tienda Demo se configura por separado.
 
-Los valores incluidos en Git deben corresponder al entorno académico. No incorporar credenciales de servicios reales ajenos al proyecto.
+Las credenciales asignadas por el profesor se conservan en la copia configurada en su servidor, fuera del historial de Git.
 
 ### 6.5. Ejecutar con Apache de XAMPP
 
-1. Colocar la carpeta completa del proyecto en el directorio de publicación de Apache. En XAMPP para Windows, por ejemplo: `C:/xampp/htdocs/querybi-ai/`.
-2. Iniciar Apache y MySQL/MariaDB.
-3. Ajustar `servidor/configuracion.local.php`.
-4. Abrir la raíz del proyecto:
+1. Colocar `index.php`, `cliente/` y `servidor/` en `C:/xampp/htdocs/querybi-ai/`.
+2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `servidor/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
+3. Abrir la raíz del proyecto.
 
 ```text
 http://localhost/querybi-ai/
@@ -363,25 +383,9 @@ Para acceder directamente al ingreso:
 http://localhost/querybi-ai/servidor/acceso/login.php
 ```
 
-Los ejemplos de URL suponen que la carpeta se llama `querybi-ai`; adaptar ese segmento al nombre real.
+Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si se cambia el nombre o el puerto de Apache, ajustar la URL. El puerto de MariaDB se configura en `servidor/configuracion.local.php`.
 
-### 6.6. Ejecutar con el servidor integrado de PHP
-
-Con MariaDB iniciado y la configuración preparada, abrir una terminal en la raíz que contiene `index.php`, `cliente/`, `servidor/` y `README.md`:
-
-```bash
-php -S localhost:8000
-```
-
-Abrir:
-
-```text
-http://localhost:8000/
-```
-
-Detener con `Ctrl + C`. Esta alternativa requiere que PHP esté disponible en la terminal y se utiliza para desarrollo local.
-
-### 6.7. Consideraciones de ejecución
+### 6.6. Consideraciones de ejecución
 
 - Ejecutar el proyecto completo desde su raíz, conservando ambas carpetas principales.
 - Abrir la aplicación mediante HTTP en el servidor PHP; `file://` no ejecuta PHP.
@@ -389,6 +393,32 @@ Detener con `Ctrl + C`. Esta alternativa requiere que PHP esté disponible en la
 - Mantener el mismo host y puerto durante las pruebas: `localStorage` depende del origen utilizado.
 - Realizar una recarga forzada cuando se actualicen CSS o JavaScript y el navegador conserve versiones anteriores.
 - MariaDB debe estar disponible al ingresar y al abrir páginas protegidas. Las páginas públicas estáticas no requieren consultar la base.
+
+### 6.7. Habilitar la lectura de Tienda Demo
+
+1. Importar el único `scriptBD_compatible.sql`. Al final del archivo están las sentencias para crear `querybi_lector_demo` y otorgarle `SELECT` sobre las columnas requeridas. El administrador de MySQL o MariaDB ejecuta esas sentencias con una contraseña propia y el origen desde el que se conecta PHP.
+2. Crear `servidor/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
+
+   ```php
+   <?php
+   if (!defined('QBI_SERVIDOR')) {
+       http_response_code(403);
+       exit;
+   }
+
+   return [
+       'host' => '127.0.0.1',
+       'puerto' => 3306,
+       'base' => 'db_empresa_demo',
+       'usuario' => 'querybi_lector_demo',
+       'clave' => 'CONTRASEÑA_DE_LA_CUENTA_LECTORA'
+   ];
+   ```
+
+3. Confirmar que los datos coincidan con los de la fuente Tienda Demo y su referencia `tienda_demo`. Si cambia el motor, host, puerto, base o usuario, actualizar los datos correspondientes y ejecutar la sentencia de enlace del SQL tras verificar la conexión. Al guardar cambios en esos datos, la aplicación desvincula la referencia anterior.
+4. Ingresar con una cuenta de Tienda Demo y abrir **Ejemplos → Ejecutar en Tienda Demo**.
+
+`lectura.local.php` queda excluido de Git. La plataforma conserva la referencia `tienda_demo` en su base, y PHP resuelve la contraseña en el archivo privado del servidor. Los ejemplos preparados están disponibles con la fuente habilitada mientras se prepara la cuenta lectora.
 
 ## 7. Cuentas de prueba
 
@@ -404,7 +434,7 @@ Las cuentas iniciales se insertan mediante el SQL y se leen desde `usuarios`, ju
 
 El usuario no selecciona ni modifica su rol desde el formulario de ingreso.
 
-Crear registros en los catálogos de administradores o usuarios no crea nuevas cuentas de acceso.
+Toda cuenta registrada desde Administradores o Usuarios puede ingresar con su correo y contraseña inicial cuando tanto la cuenta como su empresa están activas.
 
 ## 8. Funcionalidades
 
@@ -453,61 +483,53 @@ Muestra:
 
 - Cantidad de registros del historial.
 - Cantidad de preguntas pendientes.
-- Cantidad de reportes de ejemplo guardados.
+- Cantidad de reportes guardados.
 - Actividad reciente.
 - Accesos a preguntas y ejemplos.
 
-Los indicadores corresponden a los datos locales de la cuenta que está utilizando el navegador.
+El panel consulta los indicadores y la actividad reciente de la cuenta desde la base de datos.
 
-### 8.4. Preguntas libres
+### 8.4. Consultas escritas
 
 La pantalla Consultas permite:
 
 1. Seleccionar una fuente habilitada del catálogo de su empresa, obtenido desde MariaDB.
 2. Escribir una pregunta de entre 5 y 1000 caracteres.
-3. Guardarla.
-4. Abrir su detalle.
+3. Pulsar **Enviar pregunta**.
+4. Revisar el estado o las filas en **Detalle de consulta**.
 
-La pregunta queda con estado Pendiente.
+Con **Tienda Demo** seleccionada, **Preguntas disponibles en Tienda Demo** muestra las cuatro preguntas que se pueden ejecutar y permite cargar una en el formulario. El servidor reconoce esas preguntas y sus variantes registradas, independientemente de las mayúsculas, las tildes y los espacios consecutivos. Por ejemplo, *Ventas mensuales del primer trimestre de 2025* ejecuta la consulta de importes mensuales.
 
-Actualmente no se interpreta mediante IA, no se convierte automáticamente a SQL y no produce resultados empresariales.
+La pregunta original y su resultado quedan asociados a la cuenta, la empresa y la fuente. La ejecución usa el catálogo predefinido de SQL y las mismas comprobaciones de permisos que **Ejemplos**. Un resultado con filas se puede guardar como reporte desde el detalle y descargar como CSV.
 
-Si no existen fuentes habilitadas, se impide registrar la pregunta hasta disponer de una.
+Las preguntas fuera del catálogo, las enviadas a otras fuentes y las consultas compatibles con la lectura de Tienda Demo por configurar quedan registradas como **Pendiente**. El servidor rechaza el registro con una fuente ajena o deshabilitada.
 
 ### 8.5. Ejemplos de consultas
 
-La pantalla Ejemplos permite explorar preguntas preparadas previamente.
+**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `cliente/assets/datos/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
 
-Según el ejemplo seleccionado, muestra:
+El servidor elige el SQL por el identificador del ejemplo y verifica los permisos de las tablas, las columnas y las uniones requeridas para la fuente 1 de la empresa. La ejecución usa la cuenta lectora, una transacción de solo lectura, un límite SQL de 2 segundos y un máximo de 100 filas guardadas. El escenario de productos devuelve hasta cinco.
 
-- La pregunta.
-- Una tabla de resultados.
-- Un gráfico.
-- El SQL de referencia.
-- Un estado sin resultados cuando corresponde.
-
-Los datos y el SQL ya están definidos en el proyecto y coinciden con el esquema y los datos sintéticos del script inicial. Mostrar un ejemplo no implica ejecutar ese SQL contra una base de datos. Si se modifica la tienda, estos resultados preparados no se actualizan automáticamente.
-
-Los ejemplos utilizan la fuente inicial con ID `1`, incluida en el SQL. El catálogo recibido desde PHP debe contenerla y mostrarla habilitada para la empresa de la sesión. Otra fuente registrada no sustituye automáticamente a Tienda Demo en estos ejemplos.
+El historial registra la validación, el estado y el tiempo de procesamiento. Al reabrir una ejecución se muestran sus filas almacenadas, con un aviso si se alcanzó el límite. Los rechazos y errores conservan un mensaje en el historial.
 
 ### 8.6. Historial y detalle
 
 El historial reúne:
 
-- Preguntas libres pendientes.
-- Consultas de ejemplo.
+- Preguntas propias completadas, pendientes u otros estados de ejecución.
+- Ejemplos preparados y ejecuciones de lectura.
 
-Permite revisar el tipo de registro, la fuente, el estado y la fecha, y acceder a su detalle.
+Permite buscar por pregunta, filtrar por estado, avanzar entre páginas y abrir el detalle. El listado, el detalle y la reapertura de un ejemplo requieren que el registro pertenezca al usuario y a la empresa de la sesión. Los registros previos de demostración que existían solamente en el navegador quedan fuera del historial de la plataforma.
 
-El detalle de una pregunta pendiente no presenta resultados ni SQL generados.
-
-El detalle de un ejemplo permite acceder a su demostración cuando el ejemplo correspondiente está disponible.
+El detalle de una lectura completada desde Consultas muestra las filas guardadas y el SQL ejecutado. El detalle de una pregunta pendiente muestra su estado. Los ejemplos conservan el enlace a su demostración.
 
 ### 8.7. Reportes
 
-Permite guardar reportes a partir de los resultados de ejemplo, revisar su contenido y exportar sus datos en formato CSV.
+Desde el detalle de una consulta completada o un ejemplo de Tienda Demo con filas, elegir **Guardar reporte**. Cada consulta tiene un solo reporte. Si está guardado, el servidor abre ese mismo reporte. Los ejemplos preparados conservan una copia de sus filas cuando se guarda el reporte por primera vez.
 
-Los reportes se conservan localmente y no representan información obtenida de una base empresarial real.
+En **Reportes**, el propietario puede ver la tabla y el gráfico, editar el título y la descripción, descargar un CSV en UTF-8 o eliminar el reporte. La descarga usa las filas guardadas de la consulta original. Eliminar el reporte conserva la consulta y su resultado.
+
+La vista, la descarga y los cambios requieren que el reporte pertenezca al usuario y a la empresa de la sesión. Los reportes antiguos de demostración que solo existían en el navegador quedan fuera del listado de la plataforma.
 
 ### 8.8. Fuentes de datos
 
@@ -527,81 +549,48 @@ Guardar configura una fuente; no comprueba la conexión con la base empresarial,
 no ejecuta SQL y no descubre automáticamente su esquema. La habilitación es
 un estado del catálogo, no una prueba de conectividad.
 
-El formulario no solicita contraseñas ni permite asignar referencias de credenciales.
-Si cambian los datos de conexión, se desvincula su referencia de credencial
-para revisarla antes de utilizar la fuente. El esquema registrado no se actualiza
-automáticamente y tendrá que revisarse al integrar su módulo.
+El formulario de fuentes registra la configuración del catálogo. La contraseña de lectura y la referencia se habilitan según el procedimiento de la sección 6.7. El esquema registrado se revisa por separado.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
-Las preguntas todavía se guardan localmente; su persistencia es otro bloque.
+Las preguntas se guardan en el historial del usuario con la fuente seleccionada.
 
 ### 8.9. Empresas y administradores
 
-El superadministrador dispone de dos catálogos separados:
-
-- Empresas.
-- Administradores de empresa.
-
-Ambos permiten listar, buscar, filtrar por estado, crear, consultar detalles y editar.
+El superadministrador usa los catálogos de Empresas y Administradores para listar, buscar, filtrar por estado, crear, consultar detalles y editar registros en MariaDB. El panel general consulta sus indicadores desde la base de datos.
 
 Reglas del catálogo:
 
 - No se permiten nombres de empresa duplicados, ignorando mayúsculas y tildes.
-- No se permiten correos duplicados entre administradores.
-- Cada administrador debe estar asociado a una empresa existente.
+- Cada empresa requiere un RUC único de 11 dígitos.
+- El correo de acceso es único en todas las cuentas de la plataforma.
+- La empresa del administrador se asigna al crear la cuenta. La edición actualiza su nombre, correo y estado.
+- La contraseña inicial se almacena como hash bcrypt.
 - Un administrador activo requiere una empresa activa.
 - Para desactivar una empresa deben desactivarse primero sus administradores.
-- La edición conserva el identificador del registro.
-- Se utiliza activación y desactivación, sin eliminación de registros.
-
-Estas reglas afectan al catálogo local. Sus cambios no bloquean sesiones ni modifican las cuentas de ingreso en MariaDB.
+- Las bajas se gestionan mediante desactivación para conservar los registros relacionados. La sesión se invalida al realizar la siguiente solicitud protegida si la cuenta o la empresa están inactivas.
 
 ### 8.10. Usuarios de empresa
 
-El administrador empresarial puede listar, buscar, filtrar, crear, consultar y editar registros de usuarios.
-
-En esta pantalla:
-
-- El rol del registro es Usuario.
-- La empresa se toma del contexto de la sesión.
-- Se rechazan correos duplicados dentro del catálogo de usuarios de esa empresa.
-- No se ofrece la creación de superadministradores ni administradores.
-
-La pantalla está protegida por PHP. Los registros que muestra siguen siendo datos de demostración almacenados en el navegador.
+El administrador empresarial puede listar, buscar, filtrar, crear, consultar, editar y desactivar cuentas de Usuario de su empresa. PHP fija el rol y la empresa de cada cuenta y aplica ambos filtros al consultar o editar un registro. Una cuenta activa puede ingresar con su correo y contraseña inicial.
 
 ### 8.11. Esquema y permisos
 
-El selector de fuentes y los metadatos de tablas, campos y relaciones ya se
-leen desde MariaDB, limitados a la empresa de la sesión. El detalle de una
-fuente muestra un resumen de sus tablas y campos.
+Desde **Esquema y permisos** o el detalle de la fuente, el administrador puede revisar y editar su catálogo. Los metadatos describen las tablas, los campos y las relaciones de la base asociada. El servidor delimita los cambios a las fuentes habilitadas de la empresa de la sesión.
 
-Las casillas del editor todavía se guardan localmente. Guardar y recuperar
-sus marcas desde MariaDB y aplicarlas al ejecutar consultas quedan pendientes para un avance posterior.
+1. Seleccionar la fuente y elegir **Registrar tabla**. Introducir el nombre que tiene en la base asociada.
+2. En **Registrar campo**, seleccionar la tabla e indicar el nombre, el tipo de dato, si admite nulos y si forma parte de la clave primaria.
+3. En **Registrar relación**, elegir la cardinalidad y el campo referenciado junto con su clave foránea. Para una clave compuesta, agregar un par por cada campo en el orden de la relación.
+4. Habilitar los registros que corresponda en **Esquema y permisos** y pulsar **Guardar permisos**.
 
-La pantalla permite:
+- Los registros nuevos quedan deshabilitados hasta que se guarden sus permisos. Cambiar el nombre de una tabla, el nombre o tipo de un campo, o editar una relación requiere volver a autorizar el registro.
+- Los cambios quedan disponibles para los administradores de la misma empresa en sesiones posteriores.
+- Al deshabilitar una tabla, sus campos dejan de autorizarse y conservan sus marcas para cuando se habilite de nuevo.
+- Cada relación compuesta se selecciona como una unidad. Para autorizarla, deben estar habilitados todos los campos que la componen y sus tablas.
+- Una fuente deshabilitada permite revisar su esquema. Para editarlo, primero hay que habilitarla en Fuentes de datos.
+- Si el esquema cambia después de abrir el formulario, el servidor muestra los permisos actuales para revisar la selección.
 
-- Seleccionar tablas y campos.
-- Consultar las relaciones de referencia.
-- Ver la cantidad de tablas y campos seleccionados.
-- Guardar la selección localmente por fuente, tabla y campo.
-- Descartar cambios sin guardar.
-
-Al desmarcar una tabla, sus campos quedan deshabilitados en el formulario
-y dejan de contar en el resumen. Sus marcas se conservan para cuando
-la tabla vuelva a seleccionarse.
-
-Una fuente deshabilitada permite consultar el esquema de ejemplo, pero
-no editar su selección.
-
-Se muestran mensajes específicos cuando la fuente no existe, no tiene
-un esquema disponible o el catálogo está vacío.
-
-El archivo `cliente/assets/datos/esquema-demo.js` recibe los metadatos enviados por
-PHP; ya no contiene un esquema fijo asociado al identificador ficticio tienda.
-
-La selección no modifica estructuras de MySQL ni aplica restricciones
-a las consultas. Su guardado persistente como permisos y su aplicación a consultas en el servidor están pendientes.
+El editor requiere JavaScript para enviar las selecciones. El servidor aplica los permisos al ejecutar las consultas predefinidas.
 
 ### 8.12. Perfil y recuperación de acceso
 
@@ -649,9 +638,23 @@ La acción elimina sus registros locales y permite volver a cargar los valores i
 
 No modifica las cuentas ni las fuentes de MariaDB, ni elimina los datos locales correspondientes a otras cuentas.
 
-## 10. Comprobación manual y evidencias
+## 10. Pruebas y evidencias
 
-Realizar estas comprobaciones en la instalación local y repetir las pertinentes en el servidor del curso. Las filas indican el resultado esperado; no sustituyen la prueba real ni sus evidencias.
+### Pruebas ejecutables en Windows
+
+Desde la raíz del repositorio, ejecutar en PowerShell con Python 3.9 o posterior. El ejemplo usa los binarios de XAMPP. Para probar MySQL, indicar la carpeta `bin` de esa instalación.
+
+```powershell
+py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\mysql\bin' --resultado "$env:TEMP\querybi-resultados.json"
+```
+
+La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
+
+La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, el envío de preguntas, las cuatro lecturas de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
+
+### Comprobación manual
+
+Realizar estas comprobaciones en la instalación local y repetir las pertinentes en el servidor del curso. Guardar evidencias de los resultados obtenidos.
 
 ### Sitio público
 
@@ -667,7 +670,7 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Probar una pantalla estrecha | Menú público utilizable y contenido sin desbordamiento horizontal |
 | Pulsar Acceder | Se abre el login actual |
 
-### Acceso y persistencia en MariaDB
+### Acceso y persistencia en la base de datos
 
 | Prueba | Resultado esperado |
 |---|---|
@@ -682,6 +685,28 @@ Realizar estas comprobaciones en la instalación local y repetir las pertinentes
 | Repetir un nombre de fuente en la misma empresa | Rechazo del duplicado |
 | Consultar una fuente ajena o inexistente | Respuesta que no expone datos de otras empresas |
 | Abrir Esquema de la fuente inicial | Tablas, campos y relaciones registrados disponibles |
+| Registrar y editar tablas, campos y una relación para una fuente nueva | Los metadatos aparecen en Esquema y se pueden autorizar para esa fuente |
+| Registrar un duplicado o relacionar un campo de otra fuente | El servidor rechaza el registro y conserva el catálogo previo |
+| Guardar cambios de esquema y abrir la fuente con otro administrador de la misma empresa | La selección persiste y aparece en ambas sesiones |
+| Abrir una fuente ajena o guardar cambios en una fuente deshabilitada | El servidor rechaza la operación y conserva los permisos guardados |
+| Deshabilitar una tabla que forma parte de una relación compuesta | Sus campos dejan de contar y la relación pierde autorización efectiva |
+| Registrar una empresa con un RUC válido y después repetir ese RUC | La primera empresa aparece en el panel general y el duplicado se rechaza |
+| Crear un administrador y un usuario e ingresar con las cuentas nuevas | Cada cuenta abre las pantallas autorizadas para su rol |
+| Consultar o editar un usuario ajeno con la sesión de un administrador | Respuesta 404 y registro intacto |
+| Desactivar a un administrador y consultar una pantalla con su sesión anterior | Se requiere ingresar nuevamente |
+| Desactivar una empresa que tiene un administrador activo | El servidor solicita desactivar primero los administradores activos |
+| Enviar una pregunta fuera del catálogo y abrir otra sesión con la misma cuenta | La pregunta pendiente aparece en el historial y en el panel |
+| Enviar *Ventas mensuales del primer trimestre de 2025* a Tienda Demo desde Consultas | El detalle muestra las tres filas guardadas y permite guardar un reporte y descargar el CSV |
+| Pedir el número de ventas, o cambiar el período de la pregunta mensual | La pregunta queda pendiente para preservar el significado y el período solicitados |
+| Abrir el detalle de una consulta de otra cuenta | Respuesta 404, incluso entre usuarios de la misma empresa |
+| Registrar un ejemplo y recargar su URL | Aparece una sola entrada de ejemplo, con acceso desde el historial |
+| Ejecutar un ejemplo con la cuenta de lectura | Ejemplos muestra las filas de Tienda Demo y el historial conserva la ejecución |
+| Deshabilitar una columna necesaria y ejecutar su ejemplo | El historial registra un rechazo de permisos |
+| Ejecutar el escenario de 2024 | La operación se registra sin filas y se puede reabrir desde el historial |
+| Guardar dos veces el reporte de un resultado con filas | Se abre el mismo reporte y aparece una sola vez en el panel |
+| Reabrir un reporte desde otra sesión con la misma cuenta | El reporte conserva su título y filas. El CSV coincide con la vista previa |
+| Intentar abrir o descargar un reporte de otra cuenta | El servidor devuelve 404 |
+| Eliminar un reporte y volver a la consulta original | La consulta y sus filas guardadas permanecen en el historial |
 
 Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de prueba, abrir su detalle, verificar el registro en MariaDB y consultarlo en una nueva sesión autorizada. Crear una fuente no carga automáticamente sus metadatos ni prueba la conexión a su base.
 
@@ -689,14 +714,7 @@ Para demostrar el flujo persistente mínimo, registrar una fuente con nombre de 
 
 | Prueba | Resultado esperado |
 |---|---|
-| Registrar una pregunta válida con fuente habilitada | Registro local con estado Pendiente |
-| Registrar una pregunta vacía | Mensaje de validación |
-| Abrir un ejemplo interno disponible | Resultados preparados, tabla, gráfico y SQL |
-| Guardar un reporte de ejemplo | Aparece en Reportes y permite exportar CSV |
-| Crear empresa, administrador o usuario desde su catálogo | Registro guardado localmente; las cuentas de ingreso de MariaDB no cambian |
-| Buscar un registro local inexistente | Mensaje sin coincidencias |
-| Guardar selección del esquema y recargar | Se conservan las marcas en el navegador si el almacenamiento está disponible |
-| Restablecer datos desde Mi perfil | Se eliminan los datos locales de esa cuenta, conservando cuentas y fuentes de MariaDB |
+| Restablecer datos desde Mi perfil | Se limpian las preferencias locales. Los reportes y el historial de la plataforma permanecen disponibles |
 
 Revisar también validaciones, cancelación de formularios, enlaces de retorno, consola y solicitudes de recursos en el navegador.
 
@@ -712,7 +730,7 @@ Preparar capturas y archivos que documenten:
 - Validaciones y mensajes de los formularios.
 - Historial de Git y forma de ejecución.
 
-Las evidencias deben proceder de la ejecución real. Los ejemplos preparados de consultas y los catálogos locales deben identificarse con su alcance al explicar el producto. El informe y los mockups deben corresponder a las interfaces finales utilizadas en la demostración.
+Las evidencias deben proceder de la ejecución real. Identificar el alcance de los ejemplos preparados de consultas al explicar el producto. El informe y los mockups deben corresponder a las interfaces finales utilizadas en la demostración.
 
 ## 11. Cierre del primer hito y desarrollo posterior
 
@@ -726,10 +744,7 @@ Las evidencias deben proceder de la ejecución real. Los ejemplos preparados de 
 - Completar el informe, ERD, diccionario de datos y propuesta de investigación
   con el alcance y los entregables exigidos por el curso.
 
-La autenticación y las fuentes están conectadas a MariaDB. Los otros catálogos,
-las preguntas, el historial y los reportes conservan el alcance de prototipo local.
-La selección del esquema también se guarda localmente. Estas limitaciones deben
-explicarse en el informe y en la demostración.
+La autenticación, las fuentes, los permisos del esquema, las cuentas, las empresas, el historial y los reportes están conectados a la base de datos.
 
 ### Desarrollo posterior según la priorización de hitos
 
@@ -737,19 +752,9 @@ El primer hito requiere al menos un flujo de registro y consulta persistente;
 no exige completar todos los módulos. Las siguientes tareas describen evolución
 pendiente del producto y no una lista de requisitos obligatorios del primer hito:
 
-- Integrar los catálogos de empresas, administradores y usuarios con MariaDB.
-- Guardar preguntas, historial y reportes desde PHP con separación por empresa.
-- Guardar la selección de tablas y campos y aplicarla al ejecutar consultas.
 - Integrar el procesamiento de lenguaje natural, la generación y validación SQL
   y las consultas de lectura autorizadas en los hitos que exigen IA real.
-- Incorporar resultados y reportes a partir de consultas ejecutadas.
 - Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
-- Adaptar la aplicación a Laravel/MVC para el segundo hito.
-
-Se conserva la arquitectura cliente-servidor para el primer avance, según
-la indicación oral del docente comunicada al grupo. El plan de investigación
-debe proponer desde este hito cómo se evaluará la IA; su integración funcional
-corresponde al segundo avance y su evaluación completa al trabajo final.
 
 ## 12. Trabajo con Git y GitHub
 
@@ -889,36 +894,32 @@ Las cuentas incluidas en este proyecto son exclusivamente de demostración.
 
 ## 13. Publicación por FTP en el servidor del curso
 
-El servidor del profesor debe procesar PHP, permitir sesiones y disponer de un motor de bases de datos compatible con el script. La compatibilidad preparada corresponde a MariaDB 10.4.32; confirmar el motor y la versión del destino antes de importar.
+La instalación del curso usa MySQL en Laragon. Confirmar la versión del servicio con `SELECT VERSION()` y comprobar que el servidor web procese PHP, permita sesiones y tenga habilitado `pdo_mysql`.
 
 ### Preparación de datos
 
-1. Entregar `QueryBI_AI_hito1_XAMPP.sql` al profesor para crear las dos bases en una instalación nueva.
-2. Confirmar los nombres de las bases y las credenciales de conexión que se utilizarán en ese servidor.
-3. Si los nombres difieren de los locales, mantener coherencia en todas las referencias del SQL, las consultas de metadatos, la configuración de la plataforma y los datos del catálogo de fuentes.
-4. Ajustar `servidor/configuracion.local.php` con el host, puerto, base de la plataforma, usuario y contraseña asignados.
-
-Transferir un archivo SQL por FTP no lo ejecuta. Su importación se realiza mediante la herramienta de administración de bases de datos que corresponda al servidor.
+1. Entregar `scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `querybi_ai_pagina` y `db_empresa_demo`.
+2. Confirmar el host, puerto y credenciales que usará PHP para acceder a la base de la plataforma.
+3. Pedir que se cree la cuenta lectora de Tienda Demo con las sentencias comentadas al final del mismo SQL. La sección 6.7 detalla los permisos y la conexión de esa cuenta.
 
 ### Transferencia de la aplicación
 
-1. Comprobar primero el funcionamiento local.
-2. Subir el proyecto conservando `index.php`, `cliente/`, `servidor/` y sus subcarpetas.
-3. Incluir `servidor/configuracion.local.php`, según el procedimiento acordado para el curso.
-4. Conservar los nombres de archivo y sus mayúsculas o minúsculas.
-5. Omitir el directorio interno de Git y los archivos temporales de trabajo.
-6. Entregar el README y el script SQL junto con el código, según las indicaciones del docente.
+1. Comprobar el funcionamiento local.
+2. Subir por FTP `index.php`, `cliente/` y `servidor/` a la carpeta web asignada, conservando la estructura y los nombres exactos. En actualizaciones, conservar las copias de `servidor/configuracion.local.php` y `servidor/lectura.local.php` ya configuradas en el destino.
+3. Configurar en el destino `servidor/configuracion.local.php` con los datos de la plataforma y `servidor/lectura.local.php` con los de Tienda Demo. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
 
 ### Verificación en el destino
 
-- Abrir la raíz del proyecto y comprobar su redirección.
+- Abrir desde otro equipo la URL HTTP o HTTPS asignada por el profesor y comprobar que la raíz del proyecto redirija al inicio.
 - Revisar las cinco páginas públicas y la carga de CSS, JavaScript e imágenes.
 - Ingresar con las cuentas de demostración y comprobar los permisos por rol.
 - Registrar y recuperar una fuente en la base del servidor.
+- Ejecutar una consulta de Tienda Demo para comprobar el resultado y su historial. Guardar el resultado como reporte y descargar el CSV.
 - Probar el cierre de sesión.
 - Comprobar las funciones locales desde el navegador utilizado en la demostración.
 
-Los datos locales del navegador de desarrollo no viajan dentro de los archivos enviados por FTP. El navegador del servidor publicado constituye otro origen y mantiene su propio almacenamiento local.
+La URL publicada tiene su propio almacenamiento local en cada navegador. Las preguntas, resultados y reportes persistidos se recuperan de MySQL al ingresar con la cuenta correspondiente.
 
 GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa PHP ni ejecuta el acceso y las operaciones de servidor de esta aplicación.
 
@@ -926,16 +927,15 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 
 | Situación | Qué revisar |
 |---|---|
-| El login muestra servicio no disponible | MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
-| La raíz no abre correctamente | Servidor PHP iniciado desde la carpeta raíz y presencia de `index.php` |
+| El login muestra servicio no disponible | Servicio MySQL o MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
+| La raíz no abre correctamente en XAMPP | Apache iniciado en el panel de XAMPP, puerto HTTP correcto y `index.php` en `C:/xampp/htdocs/querybi-ai/` |
 | El navegador descarga PHP o muestra su código | El servidor utilizado no está procesando PHP |
 | CSS, JavaScript o imágenes no aparecen | Estructura `cliente/assets/`, rutas relativas, nombres exactos y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
-| El SQL informa que una base o tabla ya existe | Se está intentando reimportar un script de instalación inicial |
-| Una fuente nueva no muestra esquema | El registro de la fuente no descubre ni importa automáticamente sus metadatos |
-| No aparecen preguntas o reportes en otro equipo | Esos módulos todavía utilizan almacenamiento local del navegador |
-| Un usuario creado en el catálogo no puede ingresar | El catálogo local no crea cuentas de autenticación en MariaDB |
-| Desactivar un registro local no bloquea el acceso | Los catálogos de demostración no actualizan el estado de las cuentas reales |
+| El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
+| Una fuente nueva tiene el esquema vacío | Abrir Esquema y permisos y registrar sus tablas, campos y relaciones |
+| No aparecen preguntas o reportes en otro equipo | Confirmar que se accedió a la misma instalación y con la misma cuenta |
+| Una cuenta registrada no puede ingresar | Revisar que el correo, la contraseña y los estados de la cuenta y la empresa sean correctos |
 | La recuperación no envía un correo | El envío y el cambio de contraseña todavía no están integrados |
 | Abrir archivos compartidos o de configuración devuelve acceso denegado | Son archivos internos; se utilizan a través de las páginas de la aplicación |
 

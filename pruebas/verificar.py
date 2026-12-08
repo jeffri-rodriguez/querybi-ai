@@ -1,0 +1,618 @@
+"""Pruebas de integración con un servidor PHP y una base temporal en localhost."""
+
+import argparse
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from decimal import Decimal
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
+from pathlib import Path
+import csv
+import io
+import json
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler
+
+
+PROYECTO = Path(__file__).resolve().parents[1]
+ARCHIVO_SQL = PROYECTO / "scriptBD_compatible.sql"
+PREFIJO_WEB = "/querybi-ai/"
+APP = "servidor/aplicacion/"
+ADM = "servidor/administracion/"
+PLATAFORMA = "servidor/plataforma/"
+LOGIN = "servidor/acceso/login.php"
+CREAR = "?accion=nuevo"
+SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def verificar(condicion, mensaje):
+    if not condicion:
+        raise AssertionError(mensaje)
+
+
+def comando(args, entrada=None, cwd=None, segundos=45):
+    proceso = subprocess.run(
+        args, input=entrada, cwd=cwd, capture_output=True, timeout=segundos,
+        creationflags=SIN_VENTANA,
+    )
+    if proceso.returncode:
+        detalle = proceso.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detalle or f"Falló {Path(args[0]).name} ({proceso.returncode}).")
+    return proceso.stdout.decode("utf-8", errors="replace").strip()
+
+
+def puerto_libre():
+    with socket.socket() as reserva:
+        reserva.bind(("127.0.0.1", 0))
+        return reserva.getsockname()[1]
+
+
+def iniciar(args, cwd, registro, puerto, recursos):
+    with registro.open("wb") as salida:
+        proceso = subprocess.Popen(
+            args, cwd=cwd, stdout=salida, stderr=subprocess.STDOUT, creationflags=SIN_VENTANA,
+        )
+    recursos.callback(detener, proceso)
+    for _ in range(100):
+        if proceso.poll() is not None:
+            raise RuntimeError(registro.read_text(encoding="utf-8", errors="replace"))
+        try:
+            with socket.create_connection(("127.0.0.1", puerto), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.15)
+    raise RuntimeError(f"El servicio de prueba no respondió en localhost:{puerto}.")
+
+
+def detener(proceso):
+    if proceso.poll() is not None:
+        return
+    proceso.terminate()
+    try:
+        proceso.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        proceso.kill()
+        proceso.wait(timeout=5)
+
+
+class Entorno:
+    def __init__(self, opciones, carpeta, recursos):
+        self.carpeta = carpeta
+        self.web = carpeta / "web"
+        self.app = self.web / "querybi-ai"
+        self.app.mkdir(parents=True)
+        for nombre in ("cliente", "servidor"):
+            shutil.copytree(
+                PROYECTO / nombre, self.app / nombre,
+                ignore=shutil.ignore_patterns("configuracion.local.php", "lectura.local.php"),
+            )
+        shutil.copy2(PROYECTO / "index.php", self.app / "index.php")
+
+        mysql_bin = opciones.mysql_bin.resolve(strict=True)
+        mysqld = mysql_bin / "mysqld.exe"
+        mysql = mysql_bin / "mysql.exe"
+        datos = carpeta / "db"
+        temporales = carpeta / "db-temporales"
+        temporales.mkdir()
+        self.puerto_db = puerto_libre()
+        version = comando([mysqld, "--no-defaults", "--version"])
+        maria = "mariadb" in version.lower()
+        base = [mysqld, "--no-defaults", f"--datadir={datos}", f"--tmpdir={temporales}", "--console"]
+        if maria:
+            inicializar = next((mysql_bin / nombre for nombre in (
+                "mysql_install_db.exe", "mariadb-install-db.exe",
+            ) if (mysql_bin / nombre).is_file()), None)
+            verificar(inicializar is not None, "Falta mysql_install_db.exe en la carpeta de MariaDB.")
+            comando([inicializar, f"--datadir={datos}", f"--port={self.puerto_db}", "--silent"],
+                    cwd=temporales, segundos=90)
+        else:
+            base.append(f"--basedir={mysql_bin.parent}")
+            comando([*base, "--initialize-insecure"], cwd=temporales, segundos=90)
+            base.extend(["--mysqlx=OFF", "--skip-log-bin", "--no-monitor"])
+        iniciar([*base, "--bind-address=127.0.0.1", f"--port={self.puerto_db}"],
+                temporales, carpeta / "mysql.log", self.puerto_db, recursos)
+        self.mysql = [
+            mysql, "--no-defaults", "--protocol=tcp", "--host=127.0.0.1",
+            f"--port={self.puerto_db}", "--user=root", "--default-character-set=utf8mb4",
+            "--batch", "--raw", "--skip-column-names",
+        ]
+        if not maria:
+            self.mysql.append("--ssl-mode=DISABLED")
+        version, ruta_datos = self.sql("SELECT VERSION(), @@datadir;").split("\t", 1)
+        verificar(Path(ruta_datos).resolve() == datos.resolve(), "La conexión no pertenece a la base temporal.")
+        self.version = version
+        self.sesiones = carpeta / "sesiones-php"
+        self.sesiones.mkdir()
+
+        php = opciones.php.resolve(strict=True)
+        php_cli = [php]
+        if "pdo_mysql" not in comando([php, "-m"]).splitlines():
+            dll = php.parent / "ext" / "php_pdo_mysql.dll"
+            verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
+            php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
+        self.escribir_configuracion("configuracion.local.php", "nombre", "querybi_ai_pagina", "root", "")
+        puerto = puerto_libre()
+        verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
+        iniciar([*php_cli, "-d", f"session.save_path={self.sesiones}", "-d", "display_errors=0",
+                 "-S", f"127.0.0.1:{puerto}", "-t", str(self.web)],
+                self.app, carpeta / "php.log", puerto, recursos)
+        self.url = f"http://127.0.0.1:{puerto}{PREFIJO_WEB}"
+
+    def sql(self, entrada):
+        if isinstance(entrada, str):
+            entrada = entrada.encode("utf-8")
+        return comando(self.mysql, entrada, self.carpeta).replace("\r\n", "\n")
+
+    def escribir_configuracion(self, archivo, campo_base, base, usuario, clave):
+        valores = f"'host'=>'127.0.0.1','puerto'=>{self.puerto_db},'{campo_base}'=>'{base}',"
+        valores += f"'usuario'=>'{usuario}','clave'=>'{clave}'"
+        (self.app / "servidor" / archivo).write_text(
+            "<?php\nif (!defined('QBI_SERVIDOR')) { http_response_code(403); exit; }\n"
+            f"return [{valores}];\n", encoding="utf-8",
+        )
+
+    def configurar_lector(self):
+        clave = "Lector-Prueba-" + secrets.token_hex(16)
+        lineas = ARCHIVO_SQL.read_text(encoding="utf-8").splitlines()
+        sentencias = [linea[3:] for linea in lineas if linea.startswith(("-- CREATE USER ", "-- GRANT SELECT "))]
+        verificar(len(sentencias) == 5, "El SQL debe incluir la creación del lector y los cuatro permisos.")
+        self.sql("\n".join(sentencias).replace("REEMPLAZAR_CLAVE", clave))
+        self.sql(f"UPDATE querybi_ai_pagina.fuentes_datos SET puerto={self.puerto_db} WHERE id=1;")
+        self.escribir_configuracion("lectura.local.php", "base", "db_empresa_demo", "querybi_lector_demo", clave)
+
+
+class SinRedireccion(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class FormularioEsquema(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.revision = ""
+        self.permisos = {grupo: [] for grupo in ("tablas", "columnas", "relaciones")}
+        self.feed(html)
+
+    def handle_starttag(self, tag, atributos):
+        if tag != "input":
+            return
+        valores = dict(atributos)
+        if valores.get("name") == "revision":
+            self.revision = valores["value"]
+        if "data-permiso" in valores and "checked" in valores:
+            self.permisos[valores["data-permiso"]].append(int(valores["value"]))
+
+
+class Cliente:
+    def __init__(self, url):
+        self.url = url
+        self.navegador = build_opener(ProxyHandler({}), SinRedireccion(), HTTPCookieProcessor(CookieJar()))
+
+    def pedir(self, ruta, estado=200, datos=None, contiene=None, excluye=None):
+        carga = None if datos is None else urlencode(datos, doseq=True).encode("ascii")
+        try:
+            respuesta = self.navegador.open(self.url + ruta, carga, timeout=15)
+        except HTTPError as error:
+            respuesta = error
+        with respuesta:
+            cuerpo = respuesta.read()
+            texto = cuerpo.decode("utf-8", errors="replace")
+            codigo = respuesta.getcode()
+            verificar(codigo == estado, f"{ruta or '/'} respondió {codigo}; se esperaba {estado}.")
+            if contiene is not None:
+                verificar(contiene in texto, f"{ruta} no mostró «{contiene}».")
+            if excluye is not None:
+                verificar(excluye not in texto, f"{ruta} mostró texto fuera de su alcance.")
+            return texto, respuesta.headers, cuerpo
+
+    def token(self, ruta):
+        texto, _, _ = self.pedir(ruta)
+        campo = re.search(r'name="token"\s+value="([a-f0-9]{64})"', texto)
+        verificar(campo is not None, f"No se encontró el token del formulario en {ruta}.")
+        return campo[1]
+
+    def enviar(self, ruta, datos, estado=303, contiene=None, token=None, formulario=None):
+        token = self.token(formulario or ruta) if token is None else token
+        _, cabeceras, _ = self.pedir(ruta, estado, {"token": token, **datos}, contiene)
+        return cabeceras.get("Location")
+
+    def entrar(self, correo, clave, panel=APP + "panel.php"):
+        destino = self.enviar(LOGIN, {"correo": correo, "clave": clave})
+        verificar(destino == PREFIJO_WEB + panel, f"La sesión no abrió el panel esperado para {correo}.")
+
+
+def id_redireccion(destino, campo):
+    return int(parse_qs(urlsplit(destino).query)[campo][0])
+
+
+def probar(entorno, opciones, casos):
+    def caso(codigo, requisito, entrada, esperado, ejecutar):
+        registro = {"id": codigo, "requisito": requisito, "entrada": entrada, "esperado": esperado}
+        casos.append(registro)
+        try:
+            registro.update(obtenido=ejecutar(), estado="Aprobado")
+        except Exception as error:
+            registro.update(obtenido=str(error), estado="Falló")
+            raise
+        print(f"{codigo} | Aprobado | {registro['obtenido']}", flush=True)
+
+    def instalar():
+        if opciones.sql_anterior:
+            entorno.sql(opciones.sql_anterior.read_bytes())
+        entorno.sql(ARCHIVO_SQL.read_bytes())
+        cantidad = entorno.sql(
+            "SELECT COUNT(*) FROM information_schema.TABLES "
+            "WHERE TABLE_SCHEMA IN ('querybi_ai_pagina','db_empresa_demo') AND TABLE_TYPE='BASE TABLE';"
+        )
+        verificar(cantidad == "17", "La importación no produjo las 17 tablas previstas.")
+        verificar(entorno.sql(
+            "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='querybi_ai_pagina' "
+            "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
+        ) == "NO", "La columna ruc permite valores vacíos en el esquema.")
+        entorno.configurar_lector()
+        return f"17 tablas, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+
+    caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
+         "Ambos esquemas, 17 tablas y RUC obligatorio.", instalar)
+    visitante, superadmin, admin, usuario, nueva_sesion, otra_empresa = (
+        Cliente(entorno.url) for _ in range(6)
+    )
+
+    def acceso():
+        _, cabeceras, _ = visitante.pedir("", 302)
+        verificar(cabeceras.get("Location") == "cliente/index.html", "La raíz no abre la portada.")
+        visitante.pedir("cliente/index.html", contiene="QueryBI AI")
+        for ruta in ("scriptBD_compatible.sql", "README.md", "pruebas/verificar.py"):
+            visitante.pedir(ruta, 404)
+        visitante.pedir("servidor/configuracion.local.php", 403)
+        visitante.pedir("servidor/lectura.local.php", 403)
+        visitante.pedir(APP + "historial.php", 303)
+        superadmin.entrar("superadmin@querybi.test", "SuperDemo2026!", PLATAFORMA + "panel.php")
+        admin.entrar("admin@tienda.test", "AdminDemo2026!")
+        usuario.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        nueva_sesion.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        usuario.pedir(ADM + "usuarios.php", 403)
+        superadmin.pedir(APP + "consultas.php", 403)
+        return "La subcarpeta publica la portada PHP; los tres roles y los accesos restringidos responden."
+
+    caso("ACC-01", "Autenticación y autorización por roles",
+         "Abrir la aplicación bajo /querybi-ai/ e ingresar con los tres roles",
+         "Rutas, autenticación, separación de roles y archivos de entrega fuera del sitio.", acceso)
+
+    fuente_creada = {}
+
+    def empresa_fuente():
+        empresas = PLATAFORMA + "empresas.php"
+        datos = {"nombre": "Empresa Prueba", "correo": "contacto@empresa.test", "ruc": "12", "activo": "1"}
+        superadmin.enviar(empresas + CREAR, datos, 422, "11 dígitos")
+        datos["ruc"] = "00000000123"
+        id_empresa = id_redireccion(superadmin.enviar(empresas + CREAR, datos), "id")
+        datos["nombre"] = "Empresa duplicada"
+        superadmin.enviar(empresas + CREAR, datos, 422, "nombre o RUC")
+        admin_b = {"nombre": "Admin Prueba", "correo": "admin@empresa.test", "empresa_id": id_empresa,
+                   "clave": "Cuenta-Prueba-2026!", "activo": "1"}
+        superadmin.enviar(PLATAFORMA + "administradores.php" + CREAR, admin_b)
+        otra_empresa.entrar(admin_b["correo"], admin_b["clave"])
+        ruta = ADM + "configurar-fuente.php"
+        fuente = {
+            "nombre": "Fuente de otra empresa", "motor": "MariaDB" if "MariaDB" in entorno.version else "MySQL",
+            "servidor": "127.0.0.1", "puerto": entorno.puerto_db, "base": "db_empresa_demo",
+            "usuario": "querybi_lector_demo", "descripcion": "", "habilitada": "1",
+        }
+        id_fuente = id_redireccion(otra_empresa.enviar(ruta, fuente), "id")
+        detalle = ADM + f"detalle-fuente.php?id={id_fuente}"
+        editar = f"{ruta}?id={id_fuente}"
+        otra_empresa.pedir(detalle, contiene=fuente["nombre"])
+        admin.pedir(detalle, 404)
+        admin.enviar(editar, fuente, 404, formulario=ruta)
+        otra_empresa.pedir(ADM + "esquema.php?fuente=1", 404)
+        fuente.update(nombre="Fuente editada en prueba")
+        fuente.pop("habilitada")
+        otra_empresa.enviar(editar, fuente)
+        otra_empresa.pedir(ADM + "fuentes.php?estado=deshabilitadas", contiene=fuente["nombre"])
+        otra_empresa.pedir(ADM + "fuentes.php?estado=habilitadas", excluye=fuente["nombre"])
+        fuente_creada.update(id=id_fuente, datos=fuente)
+
+        usuarios = ADM + "usuarios.php"
+        cuenta = {"nombre": "Usuario Prueba", "correo": "usuario@empresa.test",
+                  "clave": "Usuario-Prueba-2026!", "activo": "1"}
+        destino = otra_empresa.enviar(usuarios + CREAR, cuenta).removeprefix(PREFIJO_WEB)
+        otra_empresa.pedir(destino, contiene=cuenta["correo"])
+        admin.pedir(destino, 404)
+        Cliente(entorno.url).entrar(cuenta["correo"], cuenta["clave"])
+        return "RUC validado, usuario creado y fuente editada y deshabilitada dentro de su empresa."
+
+    caso("ORG-01", "Gestión de empresas, usuarios y fuentes de datos",
+         "Crear empresa y cuentas; editar y deshabilitar la fuente con su administrador",
+         "Validar el RUC y mantener los registros aislados entre empresas.", empresa_fuente)
+
+    def catalogo_esquema():
+        id_fuente = fuente_creada["id"]
+        esquema = ADM + f"esquema.php?fuente={id_fuente}"
+        catalogo = ADM + f"catalogo-esquema.php?fuente={id_fuente}"
+        pagina_tabla = catalogo + "&tipo=tabla"
+        otra_empresa.pedir(pagina_tabla, 409)
+        admin.pedir(pagina_tabla, 404)
+        usuario.pedir(pagina_tabla, 403)
+        otra_empresa.enviar(ADM + f"configurar-fuente.php?id={id_fuente}",
+                            {**fuente_creada["datos"], "habilitada": "1"})
+        otra_empresa.pedir(esquema, contiene="Registrar tabla")
+
+        def guardar(tipo, datos, id_registro=None, estado=303, contiene=None):
+            ruta = catalogo + f"&tipo={tipo}"
+            if id_registro is not None:
+                ruta += f"&id={id_registro}"
+            revision = FormularioEsquema(otra_empresa.pedir(ruta)[0]).revision
+            return otra_empresa.enviar(ruta, {"revision": revision, **datos}, estado, contiene)
+
+        revision_anterior = FormularioEsquema(otra_empresa.pedir(pagina_tabla)[0]).revision
+        guardar("tabla", {"nombre": "clientes"})
+        otra_empresa.enviar(pagina_tabla, {"nombre": "pedidos", "revision": revision_anterior}, 409)
+        guardar("tabla", {"nombre": "pedidos"})
+        guardar("tabla", {"nombre": "pedidos"}, estado=422, contiene="Ya existe")
+        clientes, pedidos = map(int, entorno.sql(
+            f"SELECT id FROM querybi_ai_pagina.esquema_tablas WHERE fuente_id={id_fuente} ORDER BY nombre_tabla;"
+        ).splitlines())
+        guardar("tabla", {"nombre": "clientes", "descripcion": "Clientes de prueba"}, clientes)
+        guardar("campo", {"tabla_id": clientes, "nombre": "id", "tipo": "INT", "es_clave_primaria": "1"})
+        guardar("campo", {"tabla_id": clientes, "nombre": "sucursal", "tipo": "INT"})
+        guardar("campo", {"tabla_id": pedidos, "nombre": "cliente", "tipo": "INT"})
+        guardar("campo", {"tabla_id": pedidos, "nombre": "sucursal", "tipo": "INT"})
+        referencia, sucursal, foranea, sucursal_foranea = map(int, entorno.sql(
+            f"SELECT id FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id={id_fuente} ORDER BY id;"
+        ).splitlines())
+        ajeno = int(entorno.sql("SELECT MIN(id) FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id=1;"))
+        guardar("campo", {"tabla_id": pedidos, "nombre": "cliente_id", "tipo": "INT"}, foranea)
+        relacion = {"nombre": "fk_cliente", "cardinalidad": "1:N",
+                    "referencias[]": [referencia, sucursal], "foraneas[]": [foranea, sucursal_foranea]}
+        guardar("relacion", {**relacion, "referencias[]": [ajeno, sucursal]}, estado=422,
+                contiene="dos campos distintos de esta fuente")
+        guardar("relacion", relacion)
+        verificar(entorno.sql(
+            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} AND habilitada=0;"
+        ) == "2", "No se guardaron las dos partes deshabilitadas de la relación compuesta.")
+        id_relacion = int(entorno.sql(
+            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente};"
+        ))
+        guardar("relacion", {**relacion, "nombre": "fk_contacto", "referencias[]": [referencia], "foraneas[]": [foranea]})
+        guardar("relacion", {**relacion, "nombre": "fk_contacto"}, id_relacion, 422, "Ya existe")
+        verificar(entorno.sql(
+            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            "AND nombre_restriccion='fk_cliente';"
+        ) == "2", "Un nombre de relación duplicado alteró el registro previo.")
+        guardar("relacion", {**relacion, "referencias[]": [referencia], "foraneas[]": [foranea]}, id_relacion)
+        verificar(entorno.sql(
+            "SELECT es_clave_foranea FROM querybi_ai_pagina.esquema_columnas "
+            f"WHERE id IN ({foranea},{sucursal_foranea}) ORDER BY id;"
+        ) == "1\n0", "La marca de clave foránea no se actualizó con la relación.")
+
+        pagina, _, _ = otra_empresa.pedir(esquema, contiene="Catálogo actualizado")
+        verificar("Clientes de prueba" in pagina and "pedidos.cliente_id" in pagina
+                  and "0 tablas, 0 campos y" in pagina, "El catálogo no se mostró deshabilitado por defecto.")
+        actual = FormularioEsquema(pagina)
+        id_relacion = int(entorno.sql(
+            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            "AND nombre_restriccion='fk_cliente';"
+        ))
+        seleccion = {"tablas": [clientes, pedidos], "columnas": [referencia, foranea], "relaciones": [id_relacion]}
+        otra_empresa.enviar(esquema, {"revision": actual.revision, "seleccion": json.dumps(seleccion)})
+        comprobar = Cliente(entorno.url)
+        comprobar.entrar("admin@empresa.test", "Cuenta-Prueba-2026!")
+        comprobar.pedir(esquema, contiene="2 tablas, 2 campos y")
+        return "Catálogo creado y editado, relación compuesta persistida, y permisos aplicados solo a la fuente propia."
+
+    caso("CAT-01", "Registro de tablas, campos, relaciones y permisos de una fuente nueva",
+         "Cargar un catálogo propio, corregirlo y autorizar una relación desde el editor",
+         "Persistir los metadatos y rechazar registros duplicados, ajenos o de una revisión anterior.", catalogo_esquema)
+
+    consulta_creada = {}
+
+    def pregunta():
+        ruta = APP + "consultas.php"
+        datos = {"fuente": 1, "pregunta": "¿Qué pasó con el 5% de las ventas?"}
+        usuario.enviar(ruta, datos, 403, token="token-invalido")
+        destino = usuario.enviar(ruta, datos)
+        consulta_creada["id"] = id_redireccion(destino, "consulta")
+        nueva_sesion.pedir(APP + "historial.php?estado=Pendiente", contiene=datos["pregunta"])
+        for cliente in (admin, otra_empresa):
+            cliente.pedir(destino.removeprefix(PREFIJO_WEB), 404)
+        return "La pregunta pendiente aparece en otra sesión propia. Las demás cuentas reciben 404."
+
+    caso("CON-01", "Persistencia y acceso al historial",
+         "Guardar una pregunta con la cuenta Usuario y reabrirla en dos sesiones",
+         "Persistir la pregunta y rechazar accesos de otras cuentas.", pregunta)
+
+    lectura_guardada = {}
+
+    def ejecutar(ejemplo):
+        destino = usuario.enviar(APP + "ejemplos.php", {"ejemplo": ejemplo, "accion": "ejecutar"})
+        return id_redireccion(destino, "consulta")
+
+    def validar_esquema():
+        ruta = ADM + "esquema.php?fuente=1"
+        original = FormularioEsquema(admin.pedir(ruta)[0])
+        id_columna = int(entorno.sql(
+            "SELECT c.id FROM querybi_ai_pagina.esquema_columnas c "
+            "JOIN querybi_ai_pagina.esquema_tablas t ON t.id=c.tabla_id "
+            "WHERE t.fuente_id=1 AND t.nombre_tabla='ventas' AND c.nombre_columna='total_importe';"
+        ))
+        reducidos = {grupo: ids.copy() for grupo, ids in original.permisos.items()}
+        reducidos["columnas"].remove(id_columna)
+        admin.enviar(ruta, {"revision": original.revision, "seleccion": json.dumps(reducidos)})
+        id_consulta = ejecutar("mensual")
+        resultado = entorno.sql(
+            "SELECT estado, estado_validacion FROM querybi_ai_pagina.historial_consultas "
+            f"WHERE id={id_consulta};"
+        )
+        verificar(resultado == "Rechazada\tRechazada", "La lectura con una columna deshabilitada no fue rechazada.")
+        destino = usuario.enviar(APP + "consultas.php", {"fuente": 1, "pregunta": "Ventas mensuales del primer trimestre de 2025"})
+        usuario.pedir(destino.removeprefix(PREFIJO_WEB), contiene="El esquema no autoriza", excluye="Guardar reporte")
+        admin.enviar(ruta, {"revision": original.revision, "seleccion": json.dumps(original.permisos)}, 409)
+        actual = FormularioEsquema(admin.pedir(ruta)[0])
+        admin.enviar(ruta, {"revision": actual.revision, "seleccion": json.dumps(original.permisos)})
+        return "Rechazo persistente por falta de permisos y prevención de cambios desde un formulario anterior."
+
+    caso("ESQ-01", "Configuración de permisos del esquema",
+         "Deshabilitar total_importe e intentar ejecutar el escenario mensual",
+         "Rechazar la consulta y evitar sobrescribir permisos con una revisión desactualizada.", validar_esquema)
+
+    def consulta_con_resultado():
+        ruta = APP + "consultas.php"
+        reportes = APP + "reportes.php"
+        usuario.pedir(ruta + "?ejemplo=mensual", contiene="¿Cuál fue el total vendido por mes entre enero y marzo de 2025?")
+        pregunta = "¿CUÁNTO   VENDIMOS POR MES EN EL PRIMER TRIMESTRE DE 2025?"
+        destino = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
+        id_consulta = id_redireccion(destino, "consulta")
+        html, _, _ = nueva_sesion.pedir(destino, contiene=pregunta)
+        verificar(all(valor in html for valor in ("Guardar reporte", "SUM(total_importe)", "2025-03", "1214")),
+                  "La pregunta compatible no mostró las filas y el SQL de la lectura.")
+        estado = entorno.sql("SELECT tipo,estado,estado_validacion,fecha_finalizacion IS NOT NULL "
+                              f"FROM querybi_ai_pagina.historial_consultas WHERE id={id_consulta};")
+        verificar(estado == "pregunta\tCompletada\tValida\t1", "La ejecución no quedó registrada como pregunta propia.")
+        nueva_sesion.pedir(APP + "historial.php?estado=Completada", contiene=pregunta)
+        admin.pedir(destino, 404)
+        otra_empresa.pedir(destino, 404)
+
+        reporte = usuario.enviar(reportes, {"accion": "guardar", "consulta": id_consulta}, formulario=destino)
+        id_reporte = id_redireccion(reporte, "reporte")
+        _, _, csv_reporte = usuario.pedir(f"{reportes}?descargar={id_reporte}")
+        filas = list(csv.reader(io.StringIO(csv_reporte.decode("utf-8-sig"))))
+        verificar(filas[0] == ["Mes", "Ventas (S/)"] and [Decimal(fila[1]) for fila in filas[1:]] == [347, 844, 1214],
+                  "El CSV de la pregunta propia no contiene los tres importes guardados.")
+        for texto, esperado in (("Cinco productos más vendidos del primer trimestre de 2025", "Lapicero"),
+                                ("Ventas por ciudad del primer trimestre de 2025", "Arequipa")):
+            lectura = usuario.enviar(ruta, {"fuente": 1, "pregunta": texto}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(lectura, contiene=esperado)
+
+        distintas = (
+            "¿Cuántas ventas hubo por mes en el primer trimestre de 2025?",
+            "¿Cuánto vendimos por mes en el primer trimestre de 2026?",
+            "¿Cuáles son los diez productos más vendidos en el primer trimestre de 2025?",
+        )
+        for texto in distintas:
+            pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": texto}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(pendiente, contiene="Pregunta registrada como pendiente", excluye="Guardar reporte")
+        ajena = {"fuente": fuente_creada["id"], "pregunta": pregunta}
+        usuario.enviar(ruta, ajena, 422, "fuente habilitada de tu empresa")
+        propia = otra_empresa.enviar(ruta, ajena).removeprefix(PREFIJO_WEB)
+        otra_empresa.pedir(propia, contiene="Pregunta registrada como pendiente", excluye="Guardar reporte")
+        vacio = usuario.enviar(ruta, {"fuente": 1, "pregunta": "Total vendido en 2024"}).removeprefix(PREFIJO_WEB)
+        usuario.pedir(vacio, contiene="La consulta se ejecutó y no devolvió filas", excluye="Guardar reporte")
+
+        lector = entorno.app / "servidor" / "lectura.local.php"
+        respaldo_lector = entorno.carpeta / "lector-pausado.php"
+        lector.replace(respaldo_lector)
+        try:
+            pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
+            usuario.pedir(pendiente, contiene="Habilita la conexión de lectura de Tienda Demo", excluye="Guardar reporte")
+        finally:
+            respaldo_lector.replace(lector)
+        return "Pregunta compatible completada con CSV. Otras formulaciones, fuentes o falta de lector mantienen el registro pendiente."
+
+    caso("CON-02", "Preguntas compatibles, lectura y reporte",
+         "Enviar una pregunta con mayúsculas y espacios extra, guardar su reporte y probar consultas sin lectura",
+         "Mostrar las filas reales en el detalle y el CSV; mantener los permisos y el estado pendiente cuando corresponda.",
+         consulta_con_resultado)
+
+    def lectura():
+        esperados = {
+            "mensual": [("2025-01", 347), ("2025-02", 844), ("2025-03", 1214)],
+            "productos": [("Lapicero", 87), ("Cuaderno", 73), ("Agenda", 62),
+                          ("Carpeta", 60), ("Resaltador", 54)],
+            "ciudades": [("Arequipa", 839), ("Lima", 819), ("Trujillo", 747)],
+            "vacio": [],
+        }
+        for ejemplo, esperado in esperados.items():
+            id_consulta = ejecutar(ejemplo)
+            filas = json.loads(entorno.sql(
+                f"SELECT filas FROM querybi_ai_pagina.resultados_consulta WHERE consulta_id={id_consulta};"
+            ))
+            verificar([(etiqueta, Decimal(valor)) for etiqueta, valor in filas] == esperado,
+                      f"Las filas de {ejemplo} difieren del conjunto sintético.")
+            if ejemplo == "mensual":
+                lectura_guardada["id"] = id_consulta
+                nueva_sesion.pedir(APP + f"ejemplos.php?consulta={id_consulta}", contiene='"ejecutado":true')
+        return "Tres meses con S/ 347, 844 y 1214, cinco productos, tres ciudades y cero filas en 2024."
+
+    caso("LEC-01", "Ejecución y persistencia de consultas de solo lectura",
+         "Ejecutar los cuatro ejemplos de Tienda Demo con la cuenta lectora",
+         "Guardar los totales por mes y ciudad, el ranking de productos y el resultado vacío.", lectura)
+
+    def reporte():
+        ruta = APP + "reportes.php"
+        datos = {"accion": "guardar", "consulta": lectura_guardada["id"]}
+        id_reporte = id_redireccion(usuario.enviar(ruta, datos), "reporte")
+        verificar(id_redireccion(nueva_sesion.enviar(ruta, datos), "reporte") == id_reporte,
+                  "El segundo guardado duplicó el reporte.")
+        uri = f"{ruta}?descargar={id_reporte}"
+        _, cabeceras, cuerpo = nueva_sesion.pedir(uri)
+        verificar(cabeceras.get_content_type() == "text/csv" and cuerpo.startswith(b"\xef\xbb\xbf"),
+                  "La descarga no tiene el formato UTF-8 esperado.")
+        filas = list(csv.reader(io.StringIO(cuerpo.decode("utf-8-sig"))))
+        verificar(filas[0] == ["Mes", "Ventas (S/)"] and Decimal(filas[1][1]) == 347,
+                  "La descarga no coincide con las filas guardadas.")
+        admin.pedir(uri, 404)
+        otra_empresa.pedir(uri, 404)
+        usuario.enviar(ruta, {"accion": "editar", "reporte": id_reporte, "titulo": "Reporte de prueba",
+                              "descripcion": "Evidencia de la ejecución mensual."})
+        nueva_sesion.pedir(f"{ruta}?reporte={id_reporte}", contiene="Reporte de prueba")
+        usuario.enviar(ruta, {"accion": "eliminar", "reporte": id_reporte})
+        nueva_sesion.pedir(uri, 404)
+        verificar(entorno.sql(
+            f"SELECT filas_guardadas FROM querybi_ai_pagina.resultados_consulta WHERE consulta_id={lectura_guardada['id']};"
+        ) == "3", "Eliminar el reporte alteró su resultado.")
+        return "Un solo reporte por consulta, CSV restringido al propietario y resultado conservado al eliminar."
+
+    caso("REP-01", "Gestión de reportes y exportación CSV", "Guardar, editar, descargar y eliminar un reporte",
+         "Conservar las filas originales durante toda la gestión del reporte.", reporte)
+
+    def reimportar():
+        consulta_id = consulta_creada["id"]
+        anterior = entorno.sql(f"SELECT pregunta_usuario FROM querybi_ai_pagina.historial_consultas WHERE id={consulta_id};")
+        entorno.sql(ARCHIVO_SQL.read_bytes())
+        verificar(entorno.sql(
+            f"SELECT pregunta_usuario FROM querybi_ai_pagina.historial_consultas WHERE id={consulta_id};"
+        ) == anterior, "La reimportación alteró la pregunta guardada.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM db_empresa_demo.ventas;") == "12", "Se duplicaron las ventas de prueba.")
+        return "La pregunta guardada permanece y Tienda Demo conserva sus 12 ventas."
+
+    caso("BD-02", "Actualización de la base sin pérdida ni duplicación de datos",
+         "Reimportar el SQL con consultas registradas",
+         "Aplicar cambios de esquema sin eliminar ni duplicar registros.", reimportar)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--php", required=True, type=Path, help="Ruta a php.exe.")
+    parser.add_argument("--mysql-bin", required=True, type=Path, help="Carpeta bin de MySQL o MariaDB.")
+    parser.add_argument("--temporal", type=Path, help="Carpeta existente para las instancias temporales.")
+    parser.add_argument("--sql-anterior", type=Path, help="Versión previa del SQL para verificar la actualización.")
+    parser.add_argument("--resultado", type=Path, help="Ruta del JSON con los resultados de esta ejecución.")
+    opciones = parser.parse_args()
+    evidencia = {"fecha_utc": datetime.now(timezone.utc).isoformat(), "motor": None, "casos": []}
+    try:
+        with tempfile.TemporaryDirectory(prefix="querybi-prueba-", dir=opciones.temporal) as temporal, ExitStack() as recursos:
+            entorno = Entorno(opciones, Path(temporal).resolve(), recursos)
+            evidencia["motor"] = entorno.version
+            probar(entorno, opciones, evidencia["casos"])
+        return 0
+    except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
+        evidencia["error"] = str(error)
+        print(f"Falló la verificación: {error}", flush=True)
+        return 1
+    finally:
+        if opciones.resultado:
+            opciones.resultado.write_text(json.dumps(evidencia, ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

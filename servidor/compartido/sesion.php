@@ -26,7 +26,7 @@ function qbi_texto(string $texto): string
 function qbi_url(string $ruta): string
 {
     $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME']);
-    $base = rtrim(dirname($script, 3), '/');
+    $base = rtrim(str_replace('\\', '/', dirname($script, 3)), '/');
 
     return $base . '/' . ltrim($ruta, '/');
 }

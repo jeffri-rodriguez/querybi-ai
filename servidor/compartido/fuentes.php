@@ -24,13 +24,14 @@ function qbi_fuentes_lista(string $buscar = '', string $estado = 'todos'): array
     return $consulta->fetchAll();
 }
 
-function qbi_fuentes_buscar(int $id): ?array
+function qbi_fuentes_buscar(int $id, bool $bloquear = false): ?array
 {
     $consulta = qbi_bd()->prepare(
         'SELECT id, nombre_conexion AS nombre, motor, host AS servidor, puerto,
                 nombre_bd AS base, usuario_db AS usuario, descripcion, habilitada,
                 referencia_credencial, creacion, actualizacion
          FROM fuentes_datos WHERE id = :id AND empresa_id = :empresa'
+         . ($bloquear ? ' FOR UPDATE' : '')
     );
     $consulta->execute(['id' => $id, 'empresa' => qbi_usuario()['empresa_id']]);
     $fuente = $consulta->fetch();
@@ -99,45 +100,6 @@ function qbi_fuentes_guardar(array $datos, ?array $actual): int
     $consulta = qbi_bd()->prepare($sql);
     $consulta->execute($parametros);
     return $actual === null ? (int) qbi_bd()->lastInsertId() : (int) $actual['id'];
-}
-
-function qbi_fuentes_esquemas(): array
-{
-    $empresa = qbi_usuario()['empresa_id'];
-    $consulta = qbi_bd()->prepare(
-        'SELECT t.fuente_id, t.nombre_tabla, c.nombre_columna, c.descripcion
-         FROM esquema_tablas t JOIN fuentes_datos f ON f.id=t.fuente_id
-         LEFT JOIN esquema_columnas c ON c.tabla_id=t.id
-         WHERE f.empresa_id=:empresa ORDER BY t.id,c.id'
-    );
-    $consulta->execute(['empresa' => $empresa]);
-    $esquemas = [];
-    foreach ($consulta->fetchAll() as $fila) {
-        $id = (string) $fila['fuente_id'];
-        if (!isset($esquemas[$id])) $esquemas[$id] = ['tablas' => [], 'relaciones' => []];
-        $tabla = $fila['nombre_tabla'];
-        if (!isset($esquemas[$id]['tablas'][$tabla])) $esquemas[$id]['tablas'][$tabla] = [];
-        if ($fila['nombre_columna'] !== null) {
-            $esquemas[$id]['tablas'][$tabla][] = [$fila['nombre_columna'], $fila['descripcion'] ?? ''];
-        }
-    }
-    $consulta = qbi_bd()->prepare(
-        'SELECT r.fuente_id, tr.nombre_tabla AS tabla_referencia, cr.nombre_columna AS columna_referencia,
-                tf.nombre_tabla AS tabla_foranea, cf.nombre_columna AS columna_foranea
-         FROM esquema_relaciones r JOIN fuentes_datos f ON f.id=r.fuente_id
-         JOIN esquema_columnas cr ON cr.id=r.columna_referenciada_id
-         JOIN esquema_columnas cf ON cf.id=r.columna_foranea_id
-         JOIN esquema_tablas tr ON tr.id=cr.tabla_id JOIN esquema_tablas tf ON tf.id=cf.tabla_id
-         WHERE f.empresa_id=:empresa ORDER BY r.nombre_restriccion,r.posicion'
-    );
-    $consulta->execute(['empresa' => $empresa]);
-    foreach ($consulta->fetchAll() as $fila) {
-        $esquemas[(string) $fila['fuente_id']]['relaciones'][] = [
-            $fila['tabla_referencia'] . '.' . $fila['columna_referencia'],
-            $fila['tabla_foranea'] . '.' . $fila['columna_foranea']
-        ];
-    }
-    return $esquemas;
 }
 
 function qbi_preparar_fuentes(string $pantalla): array

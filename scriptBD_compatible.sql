@@ -1,10 +1,10 @@
 -- QUERYBI AI: instalacion mediante phpMyAdmin.
 -- Sintaxis compatible con MySQL 5.7/8.x y MariaDB 10.2.1 o posterior.
 -- Importar desde Inicio (nivel servidor) > Importar > formato SQL > UTF-8.
--- Crea querybi_ai_pagina y db_empresa_demo; requiere permiso CREATE.
--- Las bases pueden existir, pero deben estar vacias antes de esta instalacion.
--- No reutilizar este instalador sobre una base con tablas o datos del proyecto.
--- Se conservan estructura, relaciones, datos y credenciales WEB del original.
+-- Crea querybi_ai_pagina y db_empresa_demo con permisos de creacion y actualizacion.
+-- Instala las bases nuevas y actualiza el esquema del primer avance.
+-- Conserva los registros existentes y carga ejemplos solo en los esquemas vacios.
+-- Detener la importacion ante cualquier error. Para actualizar, ver README.
 -- CHECK sin nombre admite MySQL 5.7, que analiza estas reglas pero las ignora.
 -- MySQL aplica CHECK desde 8.0.16; MariaDB los aplica desde 10.2.1.
 -- Las validaciones del servidor PHP siguen siendo necesarias.
@@ -16,7 +16,7 @@ SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET SESSION foreign_key_checks = 1;
 -- Esta variable existe solo en MariaDB; MySQL ignora el comentario ejecutable.
 /*M!100201 SET SESSION check_constraint_checks = 1 */;
-SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+SET SESSION sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
 CREATE DATABASE IF NOT EXISTS querybi_ai_pagina CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -24,11 +24,11 @@ CREATE DATABASE IF NOT EXISTS db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8
 -- 1. PLATAFORMA
 USE querybi_ai_pagina;
 
-CREATE TABLE empresas (
+CREATE TABLE IF NOT EXISTS empresas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre_empresa VARCHAR(80) NOT NULL,
     correo_contacto VARCHAR(120) NOT NULL,
-    ruc CHAR(11) NULL,
+    ruc CHAR(11) NOT NULL,
     estado ENUM('Activo','Inactivo') NOT NULL DEFAULT 'Activo',
     creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -36,10 +36,10 @@ CREATE TABLE empresas (
     UNIQUE KEY uq_empresas_ruc (ruc),
     CHECK (CHAR_LENGTH(TRIM(nombre_empresa)) BETWEEN 2 AND 80),
     -- Solo valida formato, no existencia ni validez fiscal del RUC.
-    CHECK (ruc IS NULL OR ruc REGEXP '^[0-9]{11}$')
+    CHECK (ruc REGEXP '^[0-9]{11}$')
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE usuarios (
+CREATE TABLE IF NOT EXISTS usuarios (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NULL,
     nombre VARCHAR(80) NOT NULL,
@@ -61,7 +61,7 @@ CREATE TABLE usuarios (
     CHECK (CHAR_LENGTH(TRIM(nombre)) BETWEEN 2 AND 80)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE fuentes_datos (
+CREATE TABLE IF NOT EXISTS fuentes_datos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NOT NULL,
     nombre_conexion VARCHAR(80) NOT NULL,
@@ -83,7 +83,7 @@ CREATE TABLE fuentes_datos (
     CHECK (habilitada IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE esquema_tablas (
+CREATE TABLE IF NOT EXISTS esquema_tablas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     fuente_id INT UNSIGNED NOT NULL,
     nombre_tabla VARCHAR(64) NOT NULL,
@@ -95,12 +95,12 @@ CREATE TABLE esquema_tablas (
     CHECK (habilitada IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE esquema_columnas (
+CREATE TABLE IF NOT EXISTS esquema_columnas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     fuente_id INT UNSIGNED NOT NULL,
     tabla_id INT UNSIGNED NOT NULL,
     nombre_columna VARCHAR(64) NOT NULL,
-    tipoDato VARCHAR(100) NOT NULL,
+    tipo_dato VARCHAR(100) NOT NULL,
     permite_nulos BOOLEAN NOT NULL DEFAULT FALSE,
     es_clave_primaria BOOLEAN NOT NULL DEFAULT FALSE,
     es_clave_foranea BOOLEAN NOT NULL DEFAULT FALSE,
@@ -118,7 +118,7 @@ CREATE TABLE esquema_columnas (
 
 -- Referenciado -> foraneo: clientes.id -> ventas.cliente_id.
 -- Agrupar por nombre_restriccion y ordenar por posicion para una FK compuesta.
-CREATE TABLE esquema_relaciones (
+CREATE TABLE IF NOT EXISTS esquema_relaciones (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     fuente_id INT UNSIGNED NOT NULL,
     nombre_restriccion VARCHAR(64) NOT NULL,
@@ -136,35 +136,36 @@ CREATE TABLE esquema_relaciones (
     CHECK (habilitada IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE historial_consultas (
+CREATE TABLE IF NOT EXISTS historial_consultas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NOT NULL,
     usuario_id INT UNSIGNED NOT NULL,
     fuente_id INT UNSIGNED NOT NULL,
-    preguntaUsuario VARCHAR(1000) NOT NULL,
+    pregunta_usuario VARCHAR(1000) NOT NULL,
     tipo ENUM('pregunta','ejemplo') NOT NULL DEFAULT 'pregunta',
-    sqlGenerado TEXT NULL,
+    ejemplo_clave VARCHAR(32) NULL,
+    sql_generado TEXT NULL,
     estado ENUM('Pendiente','Completada','Sin resultados','Rechazada','Error') NOT NULL DEFAULT 'Pendiente',
     estado_validacion ENUM('Pendiente','Valida','Rechazada','No aplica') NOT NULL DEFAULT 'Pendiente',
     mensaje_error TEXT NULL,
     duracion_ms INT UNSIGNED NULL COMMENT 'Medir al procesar; NULL si no se midio',
-    fechaConsulta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_consulta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_finalizacion DATETIME NULL,
-    KEY ix_historial_usuario_fecha (empresa_id,usuario_id,fechaConsulta,id),
+    KEY ix_historial_usuario_fecha (empresa_id,usuario_id,fecha_consulta,id),
     KEY ix_historial_fuente_estado (fuente_id,estado),
     CONSTRAINT fk_historial_empresa_usuario FOREIGN KEY (empresa_id,usuario_id)
         REFERENCES usuarios(empresa_id,id),
     CONSTRAINT fk_historial_empresa_fuente FOREIGN KEY (empresa_id,fuente_id)
         REFERENCES fuentes_datos(empresa_id,id),
-    CHECK (CHAR_LENGTH(TRIM(preguntaUsuario)) BETWEEN 5 AND 1000),
+    CHECK (CHAR_LENGTH(TRIM(pregunta_usuario)) BETWEEN 5 AND 1000),
     CHECK (
         estado_validacion <> 'Valida' OR
-        (sqlGenerado IS NOT NULL AND CHAR_LENGTH(TRIM(sqlGenerado)) > 0)
+        (sql_generado IS NOT NULL AND CHAR_LENGTH(TRIM(sql_generado)) > 0)
     ),
-    CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fechaConsulta)
+    CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fecha_consulta)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE resultados_consulta (
+CREATE TABLE IF NOT EXISTS resultados_consulta (
     consulta_id INT UNSIGNED PRIMARY KEY,
     columnas LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     filas LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
@@ -181,7 +182,7 @@ CREATE TABLE resultados_consulta (
 
 -- La empresa y el propietario se obtienen mediante la consulta.
 -- La FK hacia resultados impide guardar reportes sin resultado disponible.
-CREATE TABLE reportes (
+CREATE TABLE IF NOT EXISTS reportes (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     consulta_id INT UNSIGNED NOT NULL,
     titulo VARCHAR(150) NOT NULL,
@@ -199,10 +200,96 @@ CREATE TABLE reportes (
 -- en el servidor; no es una regla que estas FK comprueben automaticamente.
 -- La tabla de metadatos no restringe por si sola la ejecucion de SQL.
 
--- 2. EMPRESA SINTETICA
+-- 2. ACTUALIZACION DEL ESQUEMA DE PLATAFORMA
+-- Solo la empresa ficticia precargada recibe un RUC sintetico.
+SET @qbi_demo_sin_ruc = (
+    SELECT id FROM empresas
+    WHERE id = 1 AND BINARY nombre_empresa = 'Tienda Demo'
+      AND BINARY correo_contacto = 'contacto@tienda.test' AND ruc IS NULL
+);
+
+-- El modo estricto rechaza el NULL si hay un RUC pendiente en otro registro.
+-- Esta comprobacion tambien se aplica cuando el motor ignora las reglas CHECK.
+DROP TEMPORARY TABLE IF EXISTS qbi_validacion_ruc;
+CREATE TEMPORARY TABLE qbi_validacion_ruc (ruc_debe_tener_11_digitos TINYINT NOT NULL) ENGINE=InnoDB;
+INSERT INTO qbi_validacion_ruc (ruc_debe_tener_11_digitos)
+SELECT IF(COUNT(*) = 0, 1, NULL) FROM empresas
+WHERE (ruc IS NULL OR ruc NOT REGEXP '^[0-9]{11}$')
+  AND (COALESCE(@qbi_demo_sin_ruc, 0) <> id);
+DROP TEMPORARY TABLE qbi_validacion_ruc;
+
+UPDATE empresas SET ruc = '00000000001'
+WHERE id = @qbi_demo_sin_ruc AND ruc IS NULL;
+
+-- MySQL con CHECK activo exige quitar las restricciones que usan las columnas
+-- afectadas en la misma sentencia ALTER que las restablece. Los dos nombres
+-- posibles corresponden a las versiones del instalador del primer avance.
+SET @qbi_checks_ruc = CONCAT(''
+    /*!80016 , COALESCE((
+        SELECT GROUP_CONCAT(CONCAT('DROP CHECK `', CONSTRAINT_NAME, '`, ') SEPARATOR '')
+        FROM information_schema.TABLE_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'empresas' AND CONSTRAINT_TYPE = 'CHECK'
+          AND CONSTRAINT_NAME IN ('empresas_chk_2', 'ck_empresas_ruc')
+    ), '') */
+);
+
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'empresas' AND COLUMN_NAME = 'ruc' AND IS_NULLABLE = 'YES'
+), CONCAT('ALTER TABLE empresas ', @qbi_checks_ruc, 'MODIFY COLUMN ruc CHAR(11) NOT NULL'
+    /*!80016 , ', ADD CONSTRAINT ck_empresas_ruc_hito2 CHECK (ruc REGEXP ''^[0-9]{11}$'')' */
+), 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'esquema_columnas' AND COLUMN_NAME = 'tipoDato'
+), 'ALTER TABLE esquema_columnas CHANGE COLUMN tipoDato tipo_dato VARCHAR(100) NOT NULL', 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+SET @qbi_checks_historial = CONCAT(''
+    /*!80016 , COALESCE((
+        SELECT GROUP_CONCAT(CONCAT('DROP CHECK `', CONSTRAINT_NAME, '`, ') SEPARATOR '')
+        FROM information_schema.TABLE_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_consultas' AND CONSTRAINT_TYPE = 'CHECK'
+          AND CONSTRAINT_NAME IN ('historial_consultas_chk_1', 'historial_consultas_chk_2', 'historial_consultas_chk_3',
+              'ck_historial_pregunta', 'ck_historial_validacion_sql', 'ck_historial_fechas')
+    ), '') */
+);
+
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'preguntaUsuario'
+), CONCAT('ALTER TABLE historial_consultas ', @qbi_checks_historial,
+    'CHANGE COLUMN preguntaUsuario pregunta_usuario VARCHAR(1000) NOT NULL, ',
+    'CHANGE COLUMN sqlGenerado sql_generado TEXT NULL, ',
+    'CHANGE COLUMN fechaConsulta fecha_consulta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP'
+    /*!80016 , ', ADD CONSTRAINT ck_historial_pregunta_hito2 CHECK (CHAR_LENGTH(TRIM(pregunta_usuario)) BETWEEN 5 AND 1000)',
+    ', ADD CONSTRAINT ck_historial_validacion_hito2 CHECK (estado_validacion <> ''Valida'' OR ',
+    '(sql_generado IS NOT NULL AND CHAR_LENGTH(TRIM(sql_generado)) > 0))',
+    ', ADD CONSTRAINT ck_historial_fechas_hito2 CHECK (fecha_finalizacion IS NULL OR fecha_finalizacion >= fecha_consulta)' */
+), 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+-- Identifica el ejemplo preparado que se puede reabrir desde el historial.
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'ejemplo_clave'
+), 'DO 0', 'ALTER TABLE historial_consultas ADD COLUMN ejemplo_clave VARCHAR(32) NULL AFTER tipo');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+-- 3. EMPRESA SINTETICA
 USE db_empresa_demo;
 
-CREATE TABLE sucursales (
+CREATE TABLE IF NOT EXISTS sucursales (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre_sucursal VARCHAR(150) NOT NULL,
     direccion VARCHAR(255) NOT NULL,
@@ -211,7 +298,7 @@ CREATE TABLE sucursales (
     CHECK (activa IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE empleados (
+CREATE TABLE IF NOT EXISTS empleados (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
     apellido VARCHAR(100) NOT NULL,
@@ -223,21 +310,21 @@ CREATE TABLE empleados (
     CHECK (activo IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE proveedores (
+CREATE TABLE IF NOT EXISTS proveedores (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre_proveedor VARCHAR(150) NOT NULL,
     telefono VARCHAR(20) NULL,
     correo VARCHAR(120) NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE clientes (
+CREATE TABLE IF NOT EXISTS clientes (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(150) NOT NULL,
     ciudad VARCHAR(100) NOT NULL COMMENT 'Ciudad del cliente, diferente de ciudad de sucursal',
     correo VARCHAR(120) NULL
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE productos (
+CREATE TABLE IF NOT EXISTS productos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nombre_producto VARCHAR(150) NOT NULL,
     precio_unitario DECIMAL(12,2) NOT NULL COMMENT 'Precio actual de catalogo en soles',
@@ -248,7 +335,7 @@ CREATE TABLE productos (
     CHECK (activo IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE inventario (
+CREATE TABLE IF NOT EXISTS inventario (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     producto_id INT UNSIGNED NOT NULL,
     sucursal_id INT UNSIGNED NOT NULL,
@@ -260,7 +347,7 @@ CREATE TABLE inventario (
     CHECK (stock_actual >= 0 AND stock_minimo >= 0)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE ventas (
+CREATE TABLE IF NOT EXISTS ventas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     cliente_id INT UNSIGNED NULL,
     sucursal_id INT UNSIGNED NOT NULL,
@@ -275,7 +362,7 @@ CREATE TABLE ventas (
     CHECK (total_importe >= 0)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-CREATE TABLE detalle_ventas (
+CREATE TABLE IF NOT EXISTS detalle_ventas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     venta_id INT UNSIGNED NOT NULL,
     producto_id INT UNSIGNED NOT NULL,
@@ -291,96 +378,153 @@ CREATE TABLE detalle_ventas (
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 
--- 3. DATOS DE PRUEBA: todos son ficticios.
+-- 4. DATOS DE PRUEBA: todos son ficticios.
 START TRANSACTION;
+-- Las demas tablas de plataforma dependen de empresas o usuarios.
+SET @qbi_cargar_plataforma =
+    NOT EXISTS (SELECT 1 FROM querybi_ai_pagina.empresas)
+    AND NOT EXISTS (SELECT 1 FROM querybi_ai_pagina.usuarios);
+
 USE db_empresa_demo;
-INSERT INTO sucursales (id,nombre_sucursal,direccion,ciudad) VALUES
-(1,'Tienda Lima','Direccion ficticia 101','Lima'),
-(2,'Tienda Arequipa','Direccion ficticia 202','Arequipa'),
-(3,'Tienda Trujillo','Direccion ficticia 303','Trujillo');
-INSERT INTO empleados (id,nombre,apellido,sucursal_id) VALUES
-(1,'Ana','Demo',1),(2,'Luis','Demo',2),(3,'Rosa','Demo',3);
-INSERT INTO proveedores (id,nombre_proveedor,correo) VALUES
-(1,'Papeleria de prueba','proveedor1@ejemplo.test'),
-(2,'Utiles de prueba','proveedor2@ejemplo.test');
-INSERT INTO clientes (id,nombre,ciudad,correo) VALUES
-(1,'Cliente Lima','Lima','cliente1@ejemplo.test'),
-(2,'Cliente Arequipa','Arequipa','cliente2@ejemplo.test'),
-(3,'Cliente Trujillo','Trujillo','cliente3@ejemplo.test');
-INSERT INTO productos (id,nombre_producto,precio_unitario,proveedor_id) VALUES
-(1,'Cuaderno',5.00,1),(2,'Lapicero',2.00,1),(3,'Carpeta',12.00,2),
-(4,'Resaltador',4.00,2),(5,'Agenda',15.00,2);
+-- Las demas tablas comerciales dependen de estos catalogos.
+SET @qbi_cargar_tienda =
+    NOT EXISTS (SELECT 1 FROM sucursales)
+    AND NOT EXISTS (SELECT 1 FROM proveedores)
+    AND NOT EXISTS (SELECT 1 FROM clientes)
+    AND NOT EXISTS (SELECT 1 FROM productos);
+
+INSERT INTO sucursales (id,nombre_sucursal,direccion,ciudad)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 'Tienda Lima' AS nombre_sucursal, 'Direccion ficticia 101' AS direccion, 'Lima' AS ciudad
+    UNION ALL SELECT 2, 'Tienda Arequipa', 'Direccion ficticia 202', 'Arequipa'
+    UNION ALL SELECT 3, 'Tienda Trujillo', 'Direccion ficticia 303', 'Trujillo'
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
+INSERT INTO empleados (id,nombre,apellido,sucursal_id)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 'Ana' AS nombre, 'Demo' AS apellido, 1 AS sucursal_id
+    UNION ALL SELECT 2, 'Luis', 'Demo', 2
+    UNION ALL SELECT 3, 'Rosa', 'Demo', 3
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
+INSERT INTO proveedores (id,nombre_proveedor,correo)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 'Papeleria de prueba' AS nombre_proveedor, 'proveedor1@ejemplo.test' AS correo
+    UNION ALL SELECT 2, 'Utiles de prueba', 'proveedor2@ejemplo.test'
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
+INSERT INTO clientes (id,nombre,ciudad,correo)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 'Cliente Lima' AS nombre, 'Lima' AS ciudad, 'cliente1@ejemplo.test' AS correo
+    UNION ALL SELECT 2, 'Cliente Arequipa', 'Arequipa', 'cliente2@ejemplo.test'
+    UNION ALL SELECT 3, 'Cliente Trujillo', 'Trujillo', 'cliente3@ejemplo.test'
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
+INSERT INTO productos (id,nombre_producto,precio_unitario,proveedor_id)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 'Cuaderno' AS nombre_producto, 5.00 AS precio_unitario, 1 AS proveedor_id
+    UNION ALL SELECT 2, 'Lapicero', 2.00, 1
+    UNION ALL SELECT 3, 'Carpeta', 12.00, 2
+    UNION ALL SELECT 4, 'Resaltador', 4.00, 2
+    UNION ALL SELECT 5, 'Agenda', 15.00, 2
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
 INSERT INTO inventario (producto_id,sucursal_id,stock_actual,stock_minimo)
 SELECT p.id,s.id,CASE WHEN p.id=5 AND s.id=3 THEN 2 ELSE 50 END,5
-FROM productos p CROSS JOIN sucursales s;
-INSERT INTO ventas (id,cliente_id,sucursal_id,empleado_id,fecha_venta,total_importe) VALUES
-(1,1,1,1,'2025-01-05',21.00),
-(2,2,2,2,'2025-01-15',60.00),
-(3,3,3,3,'2025-01-25',128.00),
-(4,1,1,1,'2025-01-31',138.00),
-(5,2,2,2,'2025-02-03',260.00),
-(6,3,3,3,'2025-02-14',106.00),
-(7,1,1,1,'2025-02-20',150.00),
-(8,2,2,2,'2025-02-28',328.00),
-(9,3,3,3,'2025-03-02',273.00),
-(10,1,1,1,'2025-03-12',510.00),
-(11,2,2,2,'2025-03-20',191.00),
-(12,3,3,3,'2025-03-28',240.00);
-INSERT INTO detalle_ventas (venta_id,producto_id,cantidad,precio_unitario_venta,subtotal) VALUES
-(1,1,3,5.00,15.00),
-(1,2,3,2.00,6.00),
-(2,2,6,2.00,12.00),
-(2,3,4,12.00,48.00),
-(3,3,9,12.00,108.00),
-(3,4,5,4.00,20.00),
-(4,4,12,4.00,48.00),
-(4,5,6,15.00,90.00),
-(5,5,15,15.00,225.00),
-(5,1,7,5.00,35.00),
-(6,1,18,5.00,90.00),
-(6,2,8,2.00,16.00),
-(7,2,21,2.00,42.00),
-(7,3,9,12.00,108.00),
-(8,3,24,12.00,288.00),
-(8,4,10,4.00,40.00),
-(9,4,27,4.00,108.00),
-(9,5,11,15.00,165.00),
-(10,5,30,15.00,450.00),
-(10,1,12,5.00,60.00),
-(11,1,33,5.00,165.00),
-(11,2,13,2.00,26.00),
-(12,2,36,2.00,72.00),
-(12,3,14,12.00,168.00);
+FROM productos p CROSS JOIN sucursales s
+WHERE @qbi_cargar_tienda;
+INSERT INTO ventas (id,cliente_id,sucursal_id,empleado_id,fecha_venta,total_importe)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, 1 AS cliente_id, 1 AS sucursal_id, 1 AS empleado_id, '2025-01-05' AS fecha_venta, 21.00 AS total_importe
+    UNION ALL SELECT 2, 2, 2, 2, '2025-01-15', 60.00
+    UNION ALL SELECT 3, 3, 3, 3, '2025-01-25', 128.00
+    UNION ALL SELECT 4, 1, 1, 1, '2025-01-31', 138.00
+    UNION ALL SELECT 5, 2, 2, 2, '2025-02-03', 260.00
+    UNION ALL SELECT 6, 3, 3, 3, '2025-02-14', 106.00
+    UNION ALL SELECT 7, 1, 1, 1, '2025-02-20', 150.00
+    UNION ALL SELECT 8, 2, 2, 2, '2025-02-28', 328.00
+    UNION ALL SELECT 9, 3, 3, 3, '2025-03-02', 273.00
+    UNION ALL SELECT 10, 1, 1, 1, '2025-03-12', 510.00
+    UNION ALL SELECT 11, 2, 2, 2, '2025-03-20', 191.00
+    UNION ALL SELECT 12, 3, 3, 3, '2025-03-28', 240.00
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
+INSERT INTO detalle_ventas (venta_id,producto_id,cantidad,precio_unitario_venta,subtotal)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS venta_id, 1 AS producto_id, 3 AS cantidad, 5.00 AS precio_unitario_venta, 15.00 AS subtotal
+    UNION ALL SELECT 1, 2, 3, 2.00, 6.00
+    UNION ALL SELECT 2, 2, 6, 2.00, 12.00
+    UNION ALL SELECT 2, 3, 4, 12.00, 48.00
+    UNION ALL SELECT 3, 3, 9, 12.00, 108.00
+    UNION ALL SELECT 3, 4, 5, 4.00, 20.00
+    UNION ALL SELECT 4, 4, 12, 4.00, 48.00
+    UNION ALL SELECT 4, 5, 6, 15.00, 90.00
+    UNION ALL SELECT 5, 5, 15, 15.00, 225.00
+    UNION ALL SELECT 5, 1, 7, 5.00, 35.00
+    UNION ALL SELECT 6, 1, 18, 5.00, 90.00
+    UNION ALL SELECT 6, 2, 8, 2.00, 16.00
+    UNION ALL SELECT 7, 2, 21, 2.00, 42.00
+    UNION ALL SELECT 7, 3, 9, 12.00, 108.00
+    UNION ALL SELECT 8, 3, 24, 12.00, 288.00
+    UNION ALL SELECT 8, 4, 10, 4.00, 40.00
+    UNION ALL SELECT 9, 4, 27, 4.00, 108.00
+    UNION ALL SELECT 9, 5, 11, 15.00, 165.00
+    UNION ALL SELECT 10, 5, 30, 15.00, 450.00
+    UNION ALL SELECT 10, 1, 12, 5.00, 60.00
+    UNION ALL SELECT 11, 1, 33, 5.00, 165.00
+    UNION ALL SELECT 11, 2, 13, 2.00, 26.00
+    UNION ALL SELECT 12, 2, 36, 2.00, 72.00
+    UNION ALL SELECT 12, 3, 14, 12.00, 168.00
+) AS datos_demo
+WHERE @qbi_cargar_tienda;
 
 USE querybi_ai_pagina;
-INSERT INTO empresas (id,nombre_empresa,correo_contacto,ruc) VALUES
-(1,'Tienda Demo','contacto@tienda.test',NULL);
+INSERT INTO empresas (id,nombre_empresa,correo_contacto,ruc)
+SELECT 1, 'Tienda Demo', 'contacto@tienda.test', '00000000001'
+WHERE @qbi_cargar_plataforma;
 -- Credenciales de acceso WEB:
 -- superadmin@querybi.test / SuperDemo2026!
 -- admin@tienda.test / AdminDemo2026!
 -- usuario@tienda.test / UsuarioDemo2026!
-INSERT INTO usuarios (id,empresa_id,nombre,email,password,rol) VALUES
-(1,NULL,'Superadministrador Demo','superadmin@querybi.test','$2y$10$17uWgpQN41FBKbd/IxRDG.Fm8RKGGgnSsgSSFqcgTcvrgccmYZn5G','superadministrador'),
-(2,1,'Administrador Demo','admin@tienda.test','$2y$10$O3uNo1UaKMU.sbNaus97pe/1u9yYnRUekXIqxoLYWKhfq4cTszw.W','administrador'),
-(3,1,'Usuario Demo','usuario@tienda.test','$2y$10$3SMLsJx3gBL/b0hMTYIvBOcW5gGSuklIBunhLYuyXgbCmBgtv0Hfy','usuario');
+INSERT INTO usuarios (id,empresa_id,nombre,email,password,rol)
+SELECT datos_demo.*
+FROM (
+    SELECT 1 AS id, NULL AS empresa_id, 'Superadministrador Demo' AS nombre, 'superadmin@querybi.test' AS email, '$2y$10$17uWgpQN41FBKbd/IxRDG.Fm8RKGGgnSsgSSFqcgTcvrgccmYZn5G' AS password, 'superadministrador' AS rol
+    UNION ALL SELECT 2, 1, 'Administrador Demo', 'admin@tienda.test', '$2y$10$O3uNo1UaKMU.sbNaus97pe/1u9yYnRUekXIqxoLYWKhfq4cTszw.W', 'administrador'
+    UNION ALL SELECT 3, 1, 'Usuario Demo', 'usuario@tienda.test', '$2y$10$3SMLsJx3gBL/b0hMTYIvBOcW5gGSuklIBunhLYuyXgbCmBgtv0Hfy', 'usuario'
+) AS datos_demo
+WHERE @qbi_cargar_plataforma;
 
 INSERT INTO fuentes_datos
-(id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,descripcion)
-VALUES (1,1,'Tienda Demo','127.0.0.1','db_empresa_demo','querybi_lector_demo',
-'Fuente sintetica preparada para consultas futuras. Esta version registra su configuracion, pero no abre una conexion de lectura a la tienda.');
--- usuario_db es un dato del catalogo; no crea un usuario del servidor MySQL/MariaDB.
--- referencia_credencial queda NULL hasta implementar y configurar la conexion externa.
+(id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,referencia_credencial,descripcion)
+SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'db_empresa_demo', 'querybi_lector_demo',
+       'tienda_demo', 'Fuente sintetica para las consultas de lectura predefinidas.'
+WHERE @qbi_cargar_plataforma;
+
+-- Enlazar la configuracion de lectura en instalaciones con la fuente original.
+UPDATE fuentes_datos
+SET referencia_credencial = 'tienda_demo'
+WHERE id = 1 AND empresa_id = 1 AND referencia_credencial IS NULL
+  AND host = '127.0.0.1' AND puerto = 3306
+  AND nombre_bd = 'db_empresa_demo' AND usuario_db = 'querybi_lector_demo';
 
 -- Estos metadatos se registran durante la instalacion usando INFORMATION_SCHEMA.
 -- No se almacenan filas comerciales en las tablas de metadatos.
 INSERT INTO esquema_tablas (fuente_id,nombre_tabla,descripcion_tabla)
 SELECT 1,TABLE_NAME,COALESCE(NULLIF(TABLE_COMMENT,''),CONCAT('Tabla sintetica ',TABLE_NAME))
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA='db_empresa_demo' AND TABLE_TYPE='BASE TABLE'
+WHERE @qbi_cargar_plataforma AND TABLE_SCHEMA='db_empresa_demo' AND TABLE_TYPE='BASE TABLE'
 ORDER BY TABLE_NAME;
 
 INSERT INTO esquema_columnas
-(fuente_id,tabla_id,nombre_columna,tipoDato,permite_nulos,es_clave_primaria,es_clave_foranea,descripcion)
+(fuente_id,tabla_id,nombre_columna,tipo_dato,permite_nulos,es_clave_primaria,es_clave_foranea,descripcion)
 SELECT t.fuente_id,t.id,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE='YES',c.COLUMN_KEY='PRI',
        EXISTS (SELECT 1 FROM information_schema.KEY_COLUMN_USAGE k
                WHERE k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME
@@ -388,7 +532,7 @@ SELECT t.fuente_id,t.id,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE='YES',c.COLUMN
        COALESCE(NULLIF(c.COLUMN_COMMENT,''),CONCAT('Campo ',c.TABLE_NAME,'.',c.COLUMN_NAME))
 FROM information_schema.COLUMNS c
 JOIN esquema_tablas t ON t.fuente_id=1 AND t.nombre_tabla=c.TABLE_NAME
-WHERE c.TABLE_SCHEMA='db_empresa_demo'
+WHERE @qbi_cargar_plataforma AND c.TABLE_SCHEMA='db_empresa_demo'
 ORDER BY t.id,c.ORDINAL_POSITION;
 
 INSERT INTO esquema_relaciones
@@ -399,15 +543,26 @@ JOIN esquema_tablas tf ON tf.fuente_id=1 AND tf.nombre_tabla=k.TABLE_NAME
 JOIN esquema_columnas cf ON cf.tabla_id=tf.id AND cf.nombre_columna=k.COLUMN_NAME
 JOIN esquema_tablas tr ON tr.fuente_id=1 AND tr.nombre_tabla=k.REFERENCED_TABLE_NAME
 JOIN esquema_columnas cr ON cr.tabla_id=tr.id AND cr.nombre_columna=k.REFERENCED_COLUMN_NAME
-WHERE k.TABLE_SCHEMA='db_empresa_demo' AND k.REFERENCED_TABLE_SCHEMA='db_empresa_demo'
+WHERE @qbi_cargar_plataforma
+  AND k.TABLE_SCHEMA='db_empresa_demo' AND k.REFERENCED_TABLE_SCHEMA='db_empresa_demo'
 ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION;
 
 -- Sin actividad operativa precargada:
 -- historial_consultas, resultados_consulta y reportes permanecen vacios.
--- Los registros del navegador no se sincronizan con estas tablas por ahora
 COMMIT;
 
--- 4. COMPROBACIONES DE INSTALACION (no son evidencia de integracion web).
+-- 5. COMPROBACIONES DE INSTALACION Y ACTUALIZACION.
+-- Deben aparecer las seis columnas y el RUC debe mostrar IS_NULLABLE = NO.
+SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'querybi_ai_pagina'
+  AND (TABLE_NAME, COLUMN_NAME) IN (
+      ('empresas', 'ruc'), ('esquema_columnas', 'tipo_dato'),
+      ('historial_consultas', 'pregunta_usuario'), ('historial_consultas', 'sql_generado'),
+      ('historial_consultas', 'fecha_consulta'), ('historial_consultas', 'ejemplo_clave')
+  )
+ORDER BY TABLE_NAME, ORDINAL_POSITION;
+
 -- Deben aparecer 9 tablas de plataforma y 8 tablas empresariales.
 SELECT TABLE_SCHEMA,COUNT(*) AS tablas
 FROM information_schema.TABLES
@@ -466,3 +621,15 @@ SELECT 'reportes',COUNT(*) FROM querybi_ai_pagina.reportes;
 -- Restaurar la configuracion general de la sesion usada para importar.
 SET SESSION sql_mode = @QUERYBI_SQL_MODE_ANTERIOR;
 SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
+
+-- Cuenta de lectura opcional para Tienda Demo.
+-- Ejecutar estas sentencias como administrador de la BD despues de la importacion.
+-- Elegir una clave propia y guardarla en servidor/lectura.local.php, fuera de Git.
+-- Si PHP se conecta desde otro equipo, autorizar ese origen en lugar de localhost.
+-- CREATE USER 'querybi_lector_demo'@'localhost' IDENTIFIED BY 'REEMPLAZAR_CLAVE';
+-- GRANT SELECT (id, fecha_venta, total_importe, cliente_id) ON db_empresa_demo.ventas TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, ciudad) ON db_empresa_demo.clientes TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, nombre_producto) ON db_empresa_demo.productos TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (venta_id, producto_id, cantidad) ON db_empresa_demo.detalle_ventas TO 'querybi_lector_demo'@'localhost';
+-- Si la conexion usa otros datos, verificar y autorizar la fuente 1 antes de enlazarla:
+-- UPDATE querybi_ai_pagina.fuentes_datos SET referencia_credencial = 'tienda_demo' WHERE id = 1 AND empresa_id = 1;
