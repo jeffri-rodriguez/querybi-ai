@@ -138,7 +138,7 @@ class Entorno:
             dll = php.parent / "ext" / "php_pdo_mysql.dll"
             verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
             php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
-        self.escribir_configuracion("configuracion.local.php", "nombre", "querybi_ai_pagina", "root", "")
+        self.escribir_configuracion("configuracion.local.php", "nombre", "rkhklybi_QueryBI", "root", "")
         puerto = puerto_libre()
         verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
         iniciar([*php_cli, "-d", f"session.save_path={self.sesiones}", "-d", "display_errors=0",
@@ -165,8 +165,8 @@ class Entorno:
         sentencias = [linea[3:] for linea in lineas if linea.startswith(("-- CREATE USER ", "-- GRANT SELECT "))]
         verificar(len(sentencias) == 5, "El SQL debe incluir la creación del lector y los cuatro permisos.")
         self.sql("\n".join(sentencias).replace("REEMPLAZAR_CLAVE", clave))
-        self.sql(f"UPDATE querybi_ai_pagina.fuentes_datos SET puerto={self.puerto_db} WHERE id=1;")
-        self.escribir_configuracion("lectura.local.php", "base", "db_empresa_demo", "querybi_lector_demo", clave)
+        self.sql(f"UPDATE rkhklybi_QueryBI.fuentes_datos SET puerto={self.puerto_db} WHERE id=1;")
+        self.escribir_configuracion("lectura.local.php", "base", "rkhklybi_QueryBI_TiendaDemo", "querybi_lector_demo", clave)
 
 
 class SinRedireccion(HTTPRedirectHandler):
@@ -250,11 +250,11 @@ def probar(entorno, opciones, casos):
         entorno.sql(ARCHIVO_SQL.read_bytes())
         cantidad = entorno.sql(
             "SELECT COUNT(*) FROM information_schema.TABLES "
-            "WHERE TABLE_SCHEMA IN ('querybi_ai_pagina','db_empresa_demo') AND TABLE_TYPE='BASE TABLE';"
+            "WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE';"
         )
         verificar(cantidad == "17", "La importación no produjo las 17 tablas previstas.")
         verificar(entorno.sql(
-            "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='querybi_ai_pagina' "
+            "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
         ) == "NO", "La columna ruc permite valores vacíos en el esquema.")
         entorno.configurar_lector()
@@ -308,7 +308,7 @@ def probar(entorno, opciones, casos):
         ruta = ADM + "configurar-fuente.php"
         fuente = {
             "nombre": "Fuente de otra empresa", "motor": "MariaDB" if "MariaDB" in entorno.version else "MySQL",
-            "servidor": "127.0.0.1", "puerto": entorno.puerto_db, "base": "db_empresa_demo",
+            "servidor": "127.0.0.1", "puerto": entorno.puerto_db, "base": "rkhklybi_QueryBI_TiendaDemo",
             "usuario": "querybi_lector_demo", "descripcion": "", "habilitada": "1",
         }
         id_fuente = id_redireccion(otra_empresa.enviar(ruta, fuente), "id")
@@ -363,7 +363,7 @@ def probar(entorno, opciones, casos):
         guardar("tabla", {"nombre": "pedidos"})
         guardar("tabla", {"nombre": "pedidos"}, estado=422, contiene="Ya existe")
         clientes, pedidos = map(int, entorno.sql(
-            f"SELECT id FROM querybi_ai_pagina.esquema_tablas WHERE fuente_id={id_fuente} ORDER BY nombre_tabla;"
+            f"SELECT id FROM rkhklybi_QueryBI.esquema_tablas WHERE fuente_id={id_fuente} ORDER BY nombre_tabla;"
         ).splitlines())
         guardar("tabla", {"nombre": "clientes", "descripcion": "Clientes de prueba"}, clientes)
         guardar("campo", {"tabla_id": clientes, "nombre": "id", "tipo": "INT", "es_clave_primaria": "1"})
@@ -371,9 +371,9 @@ def probar(entorno, opciones, casos):
         guardar("campo", {"tabla_id": pedidos, "nombre": "cliente", "tipo": "INT"})
         guardar("campo", {"tabla_id": pedidos, "nombre": "sucursal", "tipo": "INT"})
         referencia, sucursal, foranea, sucursal_foranea = map(int, entorno.sql(
-            f"SELECT id FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id={id_fuente} ORDER BY id;"
+            f"SELECT id FROM rkhklybi_QueryBI.esquema_columnas WHERE fuente_id={id_fuente} ORDER BY id;"
         ).splitlines())
-        ajeno = int(entorno.sql("SELECT MIN(id) FROM querybi_ai_pagina.esquema_columnas WHERE fuente_id=1;"))
+        ajeno = int(entorno.sql("SELECT MIN(id) FROM rkhklybi_QueryBI.esquema_columnas WHERE fuente_id=1;"))
         guardar("campo", {"tabla_id": pedidos, "nombre": "cliente_id", "tipo": "INT"}, foranea)
         relacion = {"nombre": "fk_cliente", "cardinalidad": "1:N",
                     "referencias[]": [referencia, sucursal], "foraneas[]": [foranea, sucursal_foranea]}
@@ -381,20 +381,20 @@ def probar(entorno, opciones, casos):
                 contiene="dos campos distintos de esta fuente")
         guardar("relacion", relacion)
         verificar(entorno.sql(
-            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} AND habilitada=0;"
+            f"SELECT COUNT(*) FROM rkhklybi_QueryBI.esquema_relaciones WHERE fuente_id={id_fuente} AND habilitada=0;"
         ) == "2", "No se guardaron las dos partes deshabilitadas de la relación compuesta.")
         id_relacion = int(entorno.sql(
-            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente};"
+            f"SELECT MIN(id) FROM rkhklybi_QueryBI.esquema_relaciones WHERE fuente_id={id_fuente};"
         ))
         guardar("relacion", {**relacion, "nombre": "fk_contacto", "referencias[]": [referencia], "foraneas[]": [foranea]})
         guardar("relacion", {**relacion, "nombre": "fk_contacto"}, id_relacion, 422, "Ya existe")
         verificar(entorno.sql(
-            f"SELECT COUNT(*) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            f"SELECT COUNT(*) FROM rkhklybi_QueryBI.esquema_relaciones WHERE fuente_id={id_fuente} "
             "AND nombre_restriccion='fk_cliente';"
         ) == "2", "Un nombre de relación duplicado alteró el registro previo.")
         guardar("relacion", {**relacion, "referencias[]": [referencia], "foraneas[]": [foranea]}, id_relacion)
         verificar(entorno.sql(
-            "SELECT es_clave_foranea FROM querybi_ai_pagina.esquema_columnas "
+            "SELECT es_clave_foranea FROM rkhklybi_QueryBI.esquema_columnas "
             f"WHERE id IN ({foranea},{sucursal_foranea}) ORDER BY id;"
         ) == "1\n0", "La marca de clave foránea no se actualizó con la relación.")
 
@@ -403,7 +403,7 @@ def probar(entorno, opciones, casos):
                   and "0 tablas, 0 campos y" in pagina, "El catálogo no se mostró deshabilitado por defecto.")
         actual = FormularioEsquema(pagina)
         id_relacion = int(entorno.sql(
-            f"SELECT MIN(id) FROM querybi_ai_pagina.esquema_relaciones WHERE fuente_id={id_fuente} "
+            f"SELECT MIN(id) FROM rkhklybi_QueryBI.esquema_relaciones WHERE fuente_id={id_fuente} "
             "AND nombre_restriccion='fk_cliente';"
         ))
         seleccion = {"tablas": [clientes, pedidos], "columnas": [referencia, foranea], "relaciones": [id_relacion]}
@@ -444,8 +444,8 @@ def probar(entorno, opciones, casos):
         ruta = ADM + "esquema.php?fuente=1"
         original = FormularioEsquema(admin.pedir(ruta)[0])
         id_columna = int(entorno.sql(
-            "SELECT c.id FROM querybi_ai_pagina.esquema_columnas c "
-            "JOIN querybi_ai_pagina.esquema_tablas t ON t.id=c.tabla_id "
+            "SELECT c.id FROM rkhklybi_QueryBI.esquema_columnas c "
+            "JOIN rkhklybi_QueryBI.esquema_tablas t ON t.id=c.tabla_id "
             "WHERE t.fuente_id=1 AND t.nombre_tabla='ventas' AND c.nombre_columna='total_importe';"
         ))
         reducidos = {grupo: ids.copy() for grupo, ids in original.permisos.items()}
@@ -453,7 +453,7 @@ def probar(entorno, opciones, casos):
         admin.enviar(ruta, {"revision": original.revision, "seleccion": json.dumps(reducidos)})
         id_consulta = ejecutar("mensual")
         resultado = entorno.sql(
-            "SELECT estado, estado_validacion FROM querybi_ai_pagina.historial_consultas "
+            "SELECT estado, estado_validacion FROM rkhklybi_QueryBI.historial_consultas "
             f"WHERE id={id_consulta};"
         )
         verificar(resultado == "Rechazada\tRechazada", "La lectura con una columna deshabilitada no fue rechazada.")
@@ -479,7 +479,7 @@ def probar(entorno, opciones, casos):
         verificar(all(valor in html for valor in ("Guardar reporte", "SUM(total_importe)", "2025-03", "1214")),
                   "La pregunta compatible no mostró las filas y el SQL de la lectura.")
         estado = entorno.sql("SELECT tipo,estado,estado_validacion,fecha_finalizacion IS NOT NULL "
-                              f"FROM querybi_ai_pagina.historial_consultas WHERE id={id_consulta};")
+                              f"FROM rkhklybi_QueryBI.historial_consultas WHERE id={id_consulta};")
         verificar(estado == "pregunta\tCompletada\tValida\t1", "La ejecución no quedó registrada como pregunta propia.")
         nueva_sesion.pedir(APP + "historial.php?estado=Completada", contiene=pregunta)
         admin.pedir(destino, 404)
@@ -542,7 +542,7 @@ def probar(entorno, opciones, casos):
         for ejemplo, esperado in esperados.items():
             id_consulta = ejecutar(ejemplo)
             filas = json.loads(entorno.sql(
-                f"SELECT filas FROM querybi_ai_pagina.resultados_consulta WHERE consulta_id={id_consulta};"
+                f"SELECT filas FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={id_consulta};"
             ))
             verificar([(etiqueta, Decimal(valor)) for etiqueta, valor in filas] == esperado,
                       f"Las filas de {ejemplo} difieren del conjunto sintético.")
@@ -576,7 +576,7 @@ def probar(entorno, opciones, casos):
         usuario.enviar(ruta, {"accion": "eliminar", "reporte": id_reporte})
         nueva_sesion.pedir(uri, 404)
         verificar(entorno.sql(
-            f"SELECT filas_guardadas FROM querybi_ai_pagina.resultados_consulta WHERE consulta_id={lectura_guardada['id']};"
+            f"SELECT filas_guardadas FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={lectura_guardada['id']};"
         ) == "3", "Eliminar el reporte alteró su resultado.")
         return "Un solo reporte por consulta, CSV restringido al propietario y resultado conservado al eliminar."
 
@@ -585,12 +585,12 @@ def probar(entorno, opciones, casos):
 
     def reimportar():
         consulta_id = consulta_creada["id"]
-        anterior = entorno.sql(f"SELECT pregunta_usuario FROM querybi_ai_pagina.historial_consultas WHERE id={consulta_id};")
+        anterior = entorno.sql(f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};")
         entorno.sql(ARCHIVO_SQL.read_bytes())
         verificar(entorno.sql(
-            f"SELECT pregunta_usuario FROM querybi_ai_pagina.historial_consultas WHERE id={consulta_id};"
+            f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};"
         ) == anterior, "La reimportación alteró la pregunta guardada.")
-        verificar(entorno.sql("SELECT COUNT(*) FROM db_empresa_demo.ventas;") == "12", "Se duplicaron las ventas de prueba.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "Se duplicaron las ventas de prueba.")
         return "La pregunta guardada permanece y Tienda Demo conserva sus 12 ventas."
 
     caso("BD-02", "Actualización de la base sin pérdida ni duplicación de datos",
@@ -603,7 +603,7 @@ def main():
     parser.add_argument("--php", required=True, type=Path, help="Ruta a php.exe.")
     parser.add_argument("--mysql-bin", required=True, type=Path, help="Carpeta bin de MySQL o MariaDB.")
     parser.add_argument("--temporal", type=Path, help="Carpeta existente para las instancias temporales.")
-    parser.add_argument("--sql-anterior", type=Path, help="Versión previa del SQL para verificar la actualización.")
+    parser.add_argument("--sql-anterior", type=Path, help="Versión previa del SQL con los nombres actuales de ambas bases para verificar la actualización.")
     parser.add_argument("--resultado", type=Path, help="Ruta del JSON con los resultados de esta ejecución.")
     opciones = parser.parse_args()
     evidencia = {"fecha_utc": datetime.now(timezone.utc).isoformat(), "motor": None, "casos": []}

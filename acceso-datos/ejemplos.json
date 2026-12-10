@@ -26,7 +26,7 @@
       ]
     ],
     "unidad": "soles",
-    "sql": "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS ventas\nFROM db_empresa_demo.ventas\nWHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01'\nGROUP BY DATE_FORMAT(fecha_venta, '%Y-%m')\nORDER BY mes;",
+    "sql": "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS ventas\nFROM rkhklybi_QueryBI_TiendaDemo.ventas\nWHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01'\nGROUP BY DATE_FORMAT(fecha_venta, '%Y-%m')\nORDER BY mes;",
     "nombre": "Ventas mensuales"
   },
   "productos": {
@@ -64,7 +64,7 @@
       ]
     ],
     "unidad": "unidades",
-    "sql": "SELECT p.nombre_producto, SUM(d.cantidad) AS unidades\nFROM db_empresa_demo.productos p\nJOIN db_empresa_demo.detalle_ventas d ON p.id = d.producto_id\nJOIN db_empresa_demo.ventas v ON v.id = d.venta_id\nWHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'\nGROUP BY p.id, p.nombre_producto\nORDER BY unidades DESC, p.nombre_producto ASC\nLIMIT 5;",
+    "sql": "SELECT p.nombre_producto, SUM(d.cantidad) AS unidades\nFROM rkhklybi_QueryBI_TiendaDemo.productos p\nJOIN rkhklybi_QueryBI_TiendaDemo.detalle_ventas d ON p.id = d.producto_id\nJOIN rkhklybi_QueryBI_TiendaDemo.ventas v ON v.id = d.venta_id\nWHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'\nGROUP BY p.id, p.nombre_producto\nORDER BY unidades DESC, p.nombre_producto ASC\nLIMIT 5;",
     "nombre": "Productos más vendidos"
   },
   "ciudades": {
@@ -91,7 +91,7 @@
       ]
     ],
     "unidad": "soles",
-    "sql": "SELECT c.ciudad, SUM(v.total_importe) AS ventas\nFROM db_empresa_demo.clientes c\nJOIN db_empresa_demo.ventas v ON c.id = v.cliente_id\nWHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'\nGROUP BY c.ciudad\nORDER BY ventas DESC, c.ciudad ASC;",
+    "sql": "SELECT c.ciudad, SUM(v.total_importe) AS ventas\nFROM rkhklybi_QueryBI_TiendaDemo.clientes c\nJOIN rkhklybi_QueryBI_TiendaDemo.ventas v ON c.id = v.cliente_id\nWHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'\nGROUP BY c.ciudad\nORDER BY ventas DESC, c.ciudad ASC;",
     "nombre": "Ventas por ciudad"
   },
   "vacio": {
@@ -105,7 +105,7 @@
     ],
     "filas": [],
     "unidad": "soles",
-    "sql": "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS ventas\nFROM db_empresa_demo.ventas\nWHERE fecha_venta >= '2024-01-01' AND fecha_venta < '2025-01-01'\nGROUP BY DATE_FORMAT(fecha_venta, '%Y-%m')\nORDER BY mes;",
+    "sql": "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS ventas\nFROM rkhklybi_QueryBI_TiendaDemo.ventas\nWHERE fecha_venta >= '2024-01-01' AND fecha_venta < '2025-01-01'\nGROUP BY DATE_FORMAT(fecha_venta, '%Y-%m')\nORDER BY mes;",
     "nombre": "Ventas de 2024 (sin registros)"
   }
 }

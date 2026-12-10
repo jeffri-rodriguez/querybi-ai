@@ -153,20 +153,22 @@ Los módulos de fuentes, esquema, gestión, consultas y reportes tienen sus regl
 
 1. Abrir el panel de XAMPP y pulsar **Start** en **Apache** y **MySQL**.
 2. Abrir `http://localhost/phpmyadmin/`. Si Apache usa otro puerto, añadirlo a la URL.
-3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Este único archivo instala o actualiza las dos bases de datos. Si ya existe una instalación anterior, hacer primero la copia de seguridad descrita abajo.
+3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Este único archivo instala o actualiza las dos bases con los nombres indicados abajo. Si ya existe una instalación anterior, hacer primero una copia de seguridad.
 
 #### Instalación nueva
 
-El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+El script crea `rkhklybi_QueryBI` con nueve tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
 
-#### Actualización de una instalación existente
+Si una instalación ya tiene datos bajo nombres de bases distintos, exportar ambas bases y migrar los datos que se quieran conservar antes de apuntar la aplicación a los esquemas nuevos.
 
-1. Exportar una copia de `querybi_ai_pagina` antes de actualizar.
+#### Actualización de una instalación con los nombres actuales
+
+1. Exportar una copia de `rkhklybi_QueryBI` antes de actualizar.
 2. Revisar si alguna empresa tiene un RUC pendiente o con formato incorrecto. Completar el RUC que corresponde a cada registro. Para la empresa ficticia precargada con RUC `NULL`, dejar que lo asigne la migración.
 
    ```sql
    SELECT id, nombre_empresa
-   FROM querybi_ai_pagina.empresas
+   FROM rkhklybi_QueryBI.empresas
    WHERE ruc IS NULL OR ruc NOT REGEXP '^[0-9]{11}$';
    ```
 
@@ -177,8 +179,8 @@ El script crea `querybi_ai_pagina` con nueve tablas y `db_empresa_demo` con ocho
 
 | Base | Contenido | Uso actual |
 |---|---|---|
-| `querybi_ai_pagina` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
-| `db_empresa_demo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
+| `rkhklybi_QueryBI` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
+| `rkhklybi_QueryBI_TiendaDemo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
 La plataforma contiene nueve tablas:
 
@@ -231,7 +233,7 @@ if (!defined('QBI_SERVIDOR')) {
 return [
     'host' => '127.0.0.1',
     'puerto' => 3306,
-    'nombre' => 'querybi_ai_pagina',
+    'nombre' => 'rkhklybi_QueryBI',
     'usuario' => 'USUARIO_DE_LA_BASE',
     'clave' => 'CONTRASENA_DE_LA_BASE'
 ];
@@ -239,7 +241,7 @@ return [
 
 - `host`: servidor de la base de la plataforma, visto desde PHP.
 - `puerto`: entero, sin comillas, correspondiente al servicio MySQL o MariaDB.
-- `nombre`: base interna de QueryBI; localmente `querybi_ai_pagina`.
+- `nombre`: base interna de QueryBI; localmente `rkhklybi_QueryBI`.
 - `usuario` y `clave`: credenciales del servidor de bases de datos, distintas de las cuentas web de demostración.
 
 `nombre` indica el esquema de la plataforma. La conexión comercial de Tienda Demo se configura por separado.
@@ -290,7 +292,7 @@ Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si
    return [
        'host' => '127.0.0.1',
        'puerto' => 3306,
-       'base' => 'db_empresa_demo',
+       'base' => 'rkhklybi_QueryBI_TiendaDemo',
        'usuario' => 'querybi_lector_demo',
        'clave' => 'CONTRASEÑA_DE_LA_CUENTA_LECTORA'
    ];
@@ -531,7 +533,7 @@ py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\
 
 La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
 
-La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, el envío de preguntas, las cuatro lecturas de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite importar primero una copia del SQL del primer hito para verificar la actualización.
+La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, el envío de preguntas, las cuatro lecturas de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite verificar la actualización importando primero una copia del SQL del primer hito preparada con los nombres actuales de ambas bases.
 
 ### Comprobación manual
 
@@ -779,7 +781,7 @@ La instalación del curso usa MySQL en Laragon. Confirmar la versión del servic
 
 ### Preparación de datos
 
-1. Entregar `scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `querybi_ai_pagina` y `db_empresa_demo`.
+1. Entregar `scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `rkhklybi_QueryBI` y `rkhklybi_QueryBI_TiendaDemo`.
 2. Confirmar el host, puerto y credenciales que usará PHP para acceder a la base de la plataforma.
 3. Pedir que se cree la cuenta lectora de Tienda Demo con las sentencias comentadas al final del mismo SQL. La sección 6.7 detalla los permisos y la conexión de esa cuenta.
 
@@ -787,7 +789,7 @@ La instalación del curso usa MySQL en Laragon. Confirmar la versión del servic
 
 1. Comprobar el funcionamiento local.
 2. Subir por FTP `index.php`, `presentacion/`, `logica-negocio/` y `acceso-datos/` a la carpeta web asignada, conservando la estructura, los nombres exactos y los archivos `.htaccess` de las carpetas internas. En actualizaciones, conservar los archivos `configuracion.local.php` y `lectura.local.php` del servidor y ubicarlos en `acceso-datos/`.
-3. Configurar en el destino `acceso-datos/configuracion.local.php` con los datos de la plataforma y `acceso-datos/lectura.local.php` con los de Tienda Demo. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+3. Configurar en el destino `acceso-datos/configuracion.local.php` con los datos de `rkhklybi_QueryBI` y `acceso-datos/lectura.local.php` con los de `rkhklybi_QueryBI_TiendaDemo`. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
 4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
 
 ### Verificación en el destino
