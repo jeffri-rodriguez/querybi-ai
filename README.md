@@ -153,7 +153,7 @@ Los módulos de fuentes, esquema, gestión, consultas y reportes tienen sus regl
 
 1. Abrir el panel de XAMPP y pulsar **Start** en **Apache** y **MySQL**.
 2. Abrir `http://localhost/phpmyadmin/`. Si Apache usa otro puerto, añadirlo a la URL.
-3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Este único archivo instala o actualiza las dos bases con los nombres indicados abajo. Si ya existe una instalación anterior, hacer primero una copia de seguridad.
+3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Desmarcar la opción de importación parcial si aparece. Ejecutar el archivo completo en una sola sesión, con una cuenta de MySQL o MariaDB con permisos para crear y actualizar tablas en ambas bases. El script indica la base de cada tabla en sus sentencias. Si ya existe una instalación anterior, hacer primero una copia de seguridad.
 
 #### Instalación nueva
 
