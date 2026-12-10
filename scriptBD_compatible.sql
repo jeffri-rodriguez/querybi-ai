@@ -1,7 +1,7 @@
 -- QUERYBI AI: instalacion mediante phpMyAdmin.
 -- Sintaxis compatible con MySQL 5.7/8.x y MariaDB 10.2.1 o posterior.
 -- Importar desde Inicio (nivel servidor) > Importar > formato SQL > UTF-8.
--- Crea querybi_ai_pagina y db_empresa_demo con permisos de creacion y actualizacion.
+-- Crea rkhklybi_QueryBI y db_empresa_demo con permisos de creacion y actualizacion.
 -- Instala las bases nuevas y actualiza el esquema del primer avance.
 -- Conserva los registros existentes y carga ejemplos solo en los esquemas vacios.
 -- Detener la importacion ante cualquier error. Para actualizar, ver README.
@@ -18,11 +18,11 @@ SET SESSION foreign_key_checks = 1;
 /*M!100201 SET SESSION check_constraint_checks = 1 */;
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
-CREATE DATABASE IF NOT EXISTS querybi_ai_pagina CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS rkhklybi_QueryBI CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- 1. PLATAFORMA
-USE querybi_ai_pagina;
+USE rkhklybi_QueryBI;
 
 CREATE TABLE IF NOT EXISTS empresas (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -382,8 +382,8 @@ CREATE TABLE IF NOT EXISTS detalle_ventas (
 START TRANSACTION;
 -- Las demas tablas de plataforma dependen de empresas o usuarios.
 SET @qbi_cargar_plataforma =
-    NOT EXISTS (SELECT 1 FROM querybi_ai_pagina.empresas)
-    AND NOT EXISTS (SELECT 1 FROM querybi_ai_pagina.usuarios);
+    NOT EXISTS (SELECT 1 FROM rkhklybi_QueryBI.empresas)
+    AND NOT EXISTS (SELECT 1 FROM rkhklybi_QueryBI.usuarios);
 
 USE db_empresa_demo;
 -- Las demas tablas comerciales dependen de estos catalogos.
@@ -485,7 +485,7 @@ FROM (
 ) AS datos_demo
 WHERE @qbi_cargar_tienda;
 
-USE querybi_ai_pagina;
+USE rkhklybi_QueryBI;
 INSERT INTO empresas (id,nombre_empresa,correo_contacto,ruc)
 SELECT 1, 'Tienda Demo', 'contacto@tienda.test', '00000000001'
 WHERE @qbi_cargar_plataforma;
@@ -555,7 +555,7 @@ COMMIT;
 -- Deben aparecer las seis columnas y el RUC debe mostrar IS_NULLABLE = NO.
 SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE
 FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = 'querybi_ai_pagina'
+WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI'
   AND (TABLE_NAME, COLUMN_NAME) IN (
       ('empresas', 'ruc'), ('esquema_columnas', 'tipo_dato'),
       ('historial_consultas', 'pregunta_usuario'), ('historial_consultas', 'sql_generado'),
@@ -566,28 +566,28 @@ ORDER BY TABLE_NAME, ORDINAL_POSITION;
 -- Deben aparecer 9 tablas de plataforma y 8 tablas empresariales.
 SELECT TABLE_SCHEMA,COUNT(*) AS tablas
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA IN ('querybi_ai_pagina','db_empresa_demo') AND TABLE_TYPE='BASE TABLE'
+WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','db_empresa_demo') AND TABLE_TYPE='BASE TABLE'
 GROUP BY TABLE_SCHEMA;
 
 SELECT u.id,u.nombre,u.email,u.rol,u.activo,e.nombre_empresa
-FROM querybi_ai_pagina.usuarios u
-LEFT JOIN querybi_ai_pagina.empresas e ON e.id=u.empresa_id
+FROM rkhklybi_QueryBI.usuarios u
+LEFT JOIN rkhklybi_QueryBI.empresas e ON e.id=u.empresa_id
 ORDER BY u.id;
 
 SELECT t.nombre_tabla,COUNT(c.id) AS columnas_registradas
-FROM querybi_ai_pagina.esquema_tablas t
-LEFT JOIN querybi_ai_pagina.esquema_columnas c ON c.tabla_id=t.id
+FROM rkhklybi_QueryBI.esquema_tablas t
+LEFT JOIN rkhklybi_QueryBI.esquema_columnas c ON c.tabla_id=t.id
 GROUP BY t.id,t.nombre_tabla ORDER BY t.nombre_tabla;
 
 -- Verificar las partes de las relaciones; agrupar las FK compuestas por nombre.
 SELECT r.nombre_restriccion,r.posicion,
        CONCAT(tr.nombre_tabla,'.',cr.nombre_columna) AS referenciado,
        CONCAT(tf.nombre_tabla,'.',cf.nombre_columna) AS foraneo
-FROM querybi_ai_pagina.esquema_relaciones r
-JOIN querybi_ai_pagina.esquema_columnas cr ON cr.id=r.columna_referenciada_id
-JOIN querybi_ai_pagina.esquema_columnas cf ON cf.id=r.columna_foranea_id
-JOIN querybi_ai_pagina.esquema_tablas tr ON tr.id=cr.tabla_id
-JOIN querybi_ai_pagina.esquema_tablas tf ON tf.id=cf.tabla_id
+FROM rkhklybi_QueryBI.esquema_relaciones r
+JOIN rkhklybi_QueryBI.esquema_columnas cr ON cr.id=r.columna_referenciada_id
+JOIN rkhklybi_QueryBI.esquema_columnas cf ON cf.id=r.columna_foranea_id
+JOIN rkhklybi_QueryBI.esquema_tablas tr ON tr.id=cr.tabla_id
+JOIN rkhklybi_QueryBI.esquema_tablas tf ON tf.id=cf.tabla_id
 ORDER BY r.nombre_restriccion,r.posicion;
 
 -- Debe devolver CERO filas: no hay cabeceras de venta inconsistentes.
@@ -612,11 +612,11 @@ GROUP BY p.id,p.nombre_producto ORDER BY unidades DESC,p.nombre_producto LIMIT 5
 
 -- Estas tres cantidades deben ser 0 al terminar una instalacion nueva.
 SELECT 'historial_consultas' AS tabla,COUNT(*) AS registros
-FROM querybi_ai_pagina.historial_consultas
+FROM rkhklybi_QueryBI.historial_consultas
 UNION ALL
-SELECT 'resultados_consulta',COUNT(*) FROM querybi_ai_pagina.resultados_consulta
+SELECT 'resultados_consulta',COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta
 UNION ALL
-SELECT 'reportes',COUNT(*) FROM querybi_ai_pagina.reportes;
+SELECT 'reportes',COUNT(*) FROM rkhklybi_QueryBI.reportes;
 
 -- Restaurar la configuracion general de la sesion usada para importar.
 SET SESSION sql_mode = @QUERYBI_SQL_MODE_ANTERIOR;
@@ -632,4 +632,4 @@ SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
 -- GRANT SELECT (id, nombre_producto) ON db_empresa_demo.productos TO 'querybi_lector_demo'@'localhost';
 -- GRANT SELECT (venta_id, producto_id, cantidad) ON db_empresa_demo.detalle_ventas TO 'querybi_lector_demo'@'localhost';
 -- Si la conexion usa otros datos, verificar y autorizar la fuente 1 antes de enlazarla:
--- UPDATE querybi_ai_pagina.fuentes_datos SET referencia_credencial = 'tienda_demo' WHERE id = 1 AND empresa_id = 1;
+-- UPDATE rkhklybi_QueryBI.fuentes_datos SET referencia_credencial = 'tienda_demo' WHERE id = 1 AND empresa_id = 1;
