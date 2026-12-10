@@ -1,7 +1,7 @@
 -- QUERYBI AI: instalacion mediante phpMyAdmin.
 -- Sintaxis compatible con MySQL 5.7/8.x y MariaDB 10.2.1 o posterior.
 -- Importar desde Inicio (nivel servidor) > Importar > formato SQL > UTF-8.
--- Crea rkhklybi_QueryBI y db_empresa_demo con permisos de creacion y actualizacion.
+-- Crea rkhklybi_QueryBI y rkhklybi_QueryBI_TiendaDemo con permisos de creacion y actualizacion.
 -- Instala las bases nuevas y actualiza el esquema del primer avance.
 -- Conserva los registros existentes y carga ejemplos solo en los esquemas vacios.
 -- Detener la importacion ante cualquier error. Para actualizar, ver README.
@@ -19,7 +19,7 @@ SET SESSION foreign_key_checks = 1;
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,ONLY_FULL_GROUP_BY,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
 CREATE DATABASE IF NOT EXISTS rkhklybi_QueryBI CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS db_empresa_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS rkhklybi_QueryBI_TiendaDemo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- 1. PLATAFORMA
 USE rkhklybi_QueryBI;
@@ -287,7 +287,7 @@ EXECUTE qbi_migracion;
 DEALLOCATE PREPARE qbi_migracion;
 
 -- 3. EMPRESA SINTETICA
-USE db_empresa_demo;
+USE rkhklybi_QueryBI_TiendaDemo;
 
 CREATE TABLE IF NOT EXISTS sucursales (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -385,7 +385,7 @@ SET @qbi_cargar_plataforma =
     NOT EXISTS (SELECT 1 FROM rkhklybi_QueryBI.empresas)
     AND NOT EXISTS (SELECT 1 FROM rkhklybi_QueryBI.usuarios);
 
-USE db_empresa_demo;
+USE rkhklybi_QueryBI_TiendaDemo;
 -- Las demas tablas comerciales dependen de estos catalogos.
 SET @qbi_cargar_tienda =
     NOT EXISTS (SELECT 1 FROM sucursales)
@@ -504,7 +504,7 @@ WHERE @qbi_cargar_plataforma;
 
 INSERT INTO fuentes_datos
 (id,empresa_id,nombre_conexion,host,nombre_bd,usuario_db,referencia_credencial,descripcion)
-SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'db_empresa_demo', 'querybi_lector_demo',
+SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'rkhklybi_QueryBI_TiendaDemo', 'querybi_lector_demo',
        'tienda_demo', 'Fuente sintetica para las consultas de lectura predefinidas.'
 WHERE @qbi_cargar_plataforma;
 
@@ -513,14 +513,14 @@ UPDATE fuentes_datos
 SET referencia_credencial = 'tienda_demo'
 WHERE id = 1 AND empresa_id = 1 AND referencia_credencial IS NULL
   AND host = '127.0.0.1' AND puerto = 3306
-  AND nombre_bd = 'db_empresa_demo' AND usuario_db = 'querybi_lector_demo';
+  AND nombre_bd = 'rkhklybi_QueryBI_TiendaDemo' AND usuario_db = 'querybi_lector_demo';
 
 -- Estos metadatos se registran durante la instalacion usando INFORMATION_SCHEMA.
 -- No se almacenan filas comerciales en las tablas de metadatos.
 INSERT INTO esquema_tablas (fuente_id,nombre_tabla,descripcion_tabla)
 SELECT 1,TABLE_NAME,COALESCE(NULLIF(TABLE_COMMENT,''),CONCAT('Tabla sintetica ',TABLE_NAME))
 FROM information_schema.TABLES
-WHERE @qbi_cargar_plataforma AND TABLE_SCHEMA='db_empresa_demo' AND TABLE_TYPE='BASE TABLE'
+WHERE @qbi_cargar_plataforma AND TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo' AND TABLE_TYPE='BASE TABLE'
 ORDER BY TABLE_NAME;
 
 INSERT INTO esquema_columnas
@@ -532,7 +532,7 @@ SELECT t.fuente_id,t.id,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE='YES',c.COLUMN
        COALESCE(NULLIF(c.COLUMN_COMMENT,''),CONCAT('Campo ',c.TABLE_NAME,'.',c.COLUMN_NAME))
 FROM information_schema.COLUMNS c
 JOIN esquema_tablas t ON t.fuente_id=1 AND t.nombre_tabla=c.TABLE_NAME
-WHERE @qbi_cargar_plataforma AND c.TABLE_SCHEMA='db_empresa_demo'
+WHERE @qbi_cargar_plataforma AND c.TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo'
 ORDER BY t.id,c.ORDINAL_POSITION;
 
 INSERT INTO esquema_relaciones
@@ -544,7 +544,7 @@ JOIN esquema_columnas cf ON cf.tabla_id=tf.id AND cf.nombre_columna=k.COLUMN_NAM
 JOIN esquema_tablas tr ON tr.fuente_id=1 AND tr.nombre_tabla=k.REFERENCED_TABLE_NAME
 JOIN esquema_columnas cr ON cr.tabla_id=tr.id AND cr.nombre_columna=k.REFERENCED_COLUMN_NAME
 WHERE @qbi_cargar_plataforma
-  AND k.TABLE_SCHEMA='db_empresa_demo' AND k.REFERENCED_TABLE_SCHEMA='db_empresa_demo'
+  AND k.TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo' AND k.REFERENCED_TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo'
 ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION;
 
 -- Sin actividad operativa precargada:
@@ -566,7 +566,7 @@ ORDER BY TABLE_NAME, ORDINAL_POSITION;
 -- Deben aparecer 9 tablas de plataforma y 8 tablas empresariales.
 SELECT TABLE_SCHEMA,COUNT(*) AS tablas
 FROM information_schema.TABLES
-WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','db_empresa_demo') AND TABLE_TYPE='BASE TABLE'
+WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE'
 GROUP BY TABLE_SCHEMA;
 
 SELECT u.id,u.nombre,u.email,u.rol,u.activo,e.nombre_empresa
@@ -592,21 +592,21 @@ ORDER BY r.nombre_restriccion,r.posicion;
 
 -- Debe devolver CERO filas: no hay cabeceras de venta inconsistentes.
 SELECT v.id,v.total_importe,COALESCE(SUM(d.subtotal),0) AS suma_detalle
-FROM db_empresa_demo.ventas v
-LEFT JOIN db_empresa_demo.detalle_ventas d ON d.venta_id=v.id
+FROM rkhklybi_QueryBI_TiendaDemo.ventas v
+LEFT JOIN rkhklybi_QueryBI_TiendaDemo.detalle_ventas d ON d.venta_id=v.id
 GROUP BY v.id,v.total_importe
 HAVING v.total_importe <> COALESCE(SUM(d.subtotal),0);
 
 -- Comprobacion manual del dataset sintetico; no es una consulta ejecutada por la web.
 SELECT DATE_FORMAT(fecha_venta,'%Y-%m') AS mes,SUM(total_importe) AS ventas
-FROM db_empresa_demo.ventas
+FROM rkhklybi_QueryBI_TiendaDemo.ventas
 WHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01'
 GROUP BY DATE_FORMAT(fecha_venta,'%Y-%m') ORDER BY mes;
 
 SELECT p.nombre_producto,SUM(d.cantidad) AS unidades
-FROM db_empresa_demo.productos p
-JOIN db_empresa_demo.detalle_ventas d ON d.producto_id=p.id
-JOIN db_empresa_demo.ventas v ON v.id=d.venta_id
+FROM rkhklybi_QueryBI_TiendaDemo.productos p
+JOIN rkhklybi_QueryBI_TiendaDemo.detalle_ventas d ON d.producto_id=p.id
+JOIN rkhklybi_QueryBI_TiendaDemo.ventas v ON v.id=d.venta_id
 WHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'
 GROUP BY p.id,p.nombre_producto ORDER BY unidades DESC,p.nombre_producto LIMIT 5;
 
@@ -627,9 +627,9 @@ SET SESSION foreign_key_checks = @QUERYBI_FK_ANTERIOR;
 -- Elegir una clave propia y guardarla en acceso-datos/lectura.local.php, fuera de Git.
 -- Si PHP se conecta desde otro equipo, autorizar ese origen en lugar de localhost.
 -- CREATE USER 'querybi_lector_demo'@'localhost' IDENTIFIED BY 'REEMPLAZAR_CLAVE';
--- GRANT SELECT (id, fecha_venta, total_importe, cliente_id) ON db_empresa_demo.ventas TO 'querybi_lector_demo'@'localhost';
--- GRANT SELECT (id, ciudad) ON db_empresa_demo.clientes TO 'querybi_lector_demo'@'localhost';
--- GRANT SELECT (id, nombre_producto) ON db_empresa_demo.productos TO 'querybi_lector_demo'@'localhost';
--- GRANT SELECT (venta_id, producto_id, cantidad) ON db_empresa_demo.detalle_ventas TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, fecha_venta, total_importe, cliente_id) ON rkhklybi_QueryBI_TiendaDemo.ventas TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, ciudad) ON rkhklybi_QueryBI_TiendaDemo.clientes TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (id, nombre_producto) ON rkhklybi_QueryBI_TiendaDemo.productos TO 'querybi_lector_demo'@'localhost';
+-- GRANT SELECT (venta_id, producto_id, cantidad) ON rkhklybi_QueryBI_TiendaDemo.detalle_ventas TO 'querybi_lector_demo'@'localhost';
 -- Si la conexion usa otros datos, verificar y autorizar la fuente 1 antes de enlazarla:
 -- UPDATE rkhklybi_QueryBI.fuentes_datos SET referencia_credencial = 'tienda_demo' WHERE id = 1 AND empresa_id = 1;
