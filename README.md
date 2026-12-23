@@ -472,6 +472,8 @@ Desde **Esquema y permisos** o el detalle de la fuente, el administrador puede r
 
 El editor requiere JavaScript para enviar las selecciones. El servidor aplica los permisos al ejecutar las consultas predefinidas.
 
+El servicio de esquema construye el contexto de consulta con el motor, las tablas y campos autorizados, sus tipos y descripciones, y todas las partes de cada relación autorizada. El contexto omite credenciales, datos de conexión y metadatos deshabilitados. También se utiliza para validar las consultas predefinidas y servirá para la generación de SQL mediante IA.
+
 ### 8.12. Perfil y recuperación de acceso
 
 El perfil muestra desde PHP el nombre, correo, rol y ámbito de la cuenta

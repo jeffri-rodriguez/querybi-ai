@@ -43,7 +43,12 @@ class LecturaService
                     'productos' => ['id', 'nombre_producto'], 'detalle_ventas' => ['producto_id', 'venta_id', 'cantidad'],
                     'ventas' => ['id', 'fecha_venta']
                 ],
-                'relaciones' => ['productos.id>detalle_ventas.producto_id', 'ventas.id>detalle_ventas.venta_id'],
+                'relaciones' => [
+                    ['referencia' => ['tabla' => 'productos', 'columna' => 'id'],
+                        'foranea' => ['tabla' => 'detalle_ventas', 'columna' => 'producto_id']],
+                    ['referencia' => ['tabla' => 'ventas', 'columna' => 'id'],
+                        'foranea' => ['tabla' => 'detalle_ventas', 'columna' => 'venta_id']],
+                ],
                 'limite' => 5
             ],
             'ciudades' => [
@@ -56,7 +61,10 @@ class LecturaService
                     ORDER BY ventas DESC, c.ciudad
                     SQL,
                 'columnas' => ['clientes' => ['id', 'ciudad'], 'ventas' => ['cliente_id', 'fecha_venta', 'total_importe']],
-                'relaciones' => ['clientes.id>ventas.cliente_id'],
+                'relaciones' => [
+                    ['referencia' => ['tabla' => 'clientes', 'columna' => 'id'],
+                        'foranea' => ['tabla' => 'ventas', 'columna' => 'cliente_id']],
+                ],
                 'limite' => self::MAX_FILAS + 1
             ],
             'vacio' => [
@@ -108,15 +116,13 @@ class LecturaService
 
     private function validar(Usuario $usuario, array $plan, int $fuenteId): bool
     {
-        $esquema = $this->esquemas->leer($usuario, $fuenteId);
-        $permitido = $this->esquemas->autorizado($esquema, true);
+        $contexto = $this->esquemas->contextoConsulta($usuario, $fuenteId);
+        if ($contexto === null) {
+            return false;
+        }
         $columnas = [];
-        foreach ($esquema['tablas'] as $tabla) {
-            foreach ($tabla['columnas'] as $id => $columna) {
-                if (isset($permitido['columnas'][$id])) {
-                    $columnas[$tabla['nombre']][$columna['nombre']] = true;
-                }
-            }
+        foreach ($contexto['tablas'] as $tabla) {
+            $columnas[$tabla['nombre']] = array_column($tabla['columnas'], null, 'nombre');
         }
         foreach ($plan['columnas'] as $tabla => $requeridas) {
             foreach ($requeridas as $columna) {
@@ -126,14 +132,13 @@ class LecturaService
             }
         }
         $relaciones = [];
-        foreach ($esquema['relaciones'] as $id => $relacion) {
-            if (isset($permitido['relaciones'][$id]) && count($relacion['partes']) === 1) {
-                $parte = reset($relacion['partes']);
-                $relaciones[$parte['referencia'] . '>' . $parte['foranea']] = true;
+        foreach ($contexto['relaciones'] as $relacion) {
+            if (count($relacion['pares']) === 1) {
+                $relaciones[] = $relacion['pares'][0];
             }
         }
         foreach ($plan['relaciones'] as $relacion) {
-            if (!isset($relaciones[$relacion])) {
+            if (!in_array($relacion, $relaciones, true)) {
                 return false;
             }
         }

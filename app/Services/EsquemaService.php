@@ -79,6 +79,43 @@ class EsquemaService
         return $permitido;
     }
 
+    public function contextoConsulta(Usuario $usuario, int $fuenteId): ?array
+    {
+        $fuente = $this->fuentes->buscar($usuario, $fuenteId);
+        if ($fuente === null || !$fuente['habilitada']) {
+            return null;
+        }
+
+        $esquema = $this->leer($usuario, $fuenteId);
+        $permitido = $this->autorizado($esquema, true);
+        $tablas = $campos = [];
+        foreach (array_intersect_key($esquema['tablas'], $permitido['tablas']) as $tabla) {
+            $columnas = [];
+            foreach (array_intersect_key($tabla['columnas'], $permitido['columnas']) as $id => $columna) {
+                $campos[$id] = ['tabla' => $tabla['nombre'], 'columna' => $columna['nombre']];
+                $columnas[] = [
+                    'nombre' => $columna['nombre'], 'tipo' => $columna['tipo'],
+                    'descripcion' => $columna['descripcion'], 'permite_nulos' => $columna['permite_nulos'],
+                    'es_clave_primaria' => $columna['es_clave_primaria'],
+                ];
+            }
+            if ($columnas) {
+                $tablas[] = ['nombre' => $tabla['nombre'], 'descripcion' => $tabla['descripcion'], 'columnas' => $columnas];
+            }
+        }
+
+        $relaciones = [];
+        foreach (array_intersect_key($esquema['relaciones'], $permitido['relaciones']) as $relacion) {
+            $pares = [];
+            foreach ($relacion['partes'] as $parte) {
+                $pares[] = ['referencia' => $campos[$parte['referencia_id']], 'foranea' => $campos[$parte['foranea_id']]];
+            }
+            $relaciones[] = ['nombre' => $relacion['nombre'], 'cardinalidad' => $relacion['cardinalidad'], 'pares' => $pares];
+        }
+
+        return ['motor' => $fuente['motor'], 'tablas' => $tablas, 'relaciones' => $relaciones];
+    }
+
     public function revision(array $fuente, array $esquema): string
     {
         return hash('sha256', serialize([$fuente, $esquema]));

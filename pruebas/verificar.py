@@ -512,6 +512,80 @@ def probar(entorno, opciones, casos):
          "Cargar un catálogo propio, corregirlo y autorizar una relación desde el editor",
          "Persistir los metadatos y rechazar registros duplicados, ajenos o de una revisión anterior.", catalogo_esquema)
 
+    def contexto_esquema():
+        codigo_php = r'''
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$usuario = App\Models\Usuario::query()->where('email', $argv[1])->firstOrFail();
+echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsulta($usuario, (int) $argv[2]), JSON_THROW_ON_ERROR);
+'''
+        def obtener(correo, fuente):
+            return json.loads(comando([*entorno.php_cli, '-r', codigo_php, correo, str(fuente)], cwd=entorno.app))
+
+        id_fuente = fuente_creada["id"]
+        correo = "admin@empresa.test"
+        contexto = obtener(correo, id_fuente)
+        verificar(set(contexto) == {"motor", "tablas", "relaciones"}, "El contexto expone metadatos ajenos al esquema.")
+        tablas = {tabla["nombre"]: tabla for tabla in contexto["tablas"]}
+        verificar(set(tablas) == {"clientes", "pedidos"}, "El contexto no contiene las tablas autorizadas.")
+        verificar(tablas["clientes"]["descripcion"] == "Clientes de prueba", "Se perdió la descripción de la tabla.")
+        verificar(tablas["clientes"]["columnas"] == [{"nombre": "id", "tipo": "INT", "descripcion": "",
+                  "permite_nulos": False, "es_clave_primaria": True}], "El contexto de campos es incorrecto.")
+        verificar([campo["nombre"] for campo in tablas["pedidos"]["columnas"]] == ["cliente_id"],
+                  "Se incluyeron campos deshabilitados.")
+        verificar(contexto["relaciones"] == [{"nombre": "fk_cliente", "cardinalidad": "1:N", "pares": [
+            {"referencia": {"tabla": "clientes", "columna": "id"}, "foranea": {"tabla": "pedidos", "columna": "cliente_id"}}]}],
+                  "El contexto incluye relaciones no autorizadas o pierde sus extremos.")
+        verificar(obtener("usuario@tienda.test", id_fuente) is None and obtener(correo, 1) is None,
+                  "El contexto permitió acceder al esquema de otra empresa.")
+        verificar(obtener("usuario@tienda.test", 1) == obtener("admin@tienda.test", 1),
+                  "Los roles empresariales deben consultar el mismo esquema autorizado.")
+        verificar(obtener(correo, fuente_creada["id_conectada"])["tablas"] == [],
+                  "Una fuente sin catálogo debe producir un contexto sin tablas.")
+
+        esquema = ADM + f"esquema.php?fuente={id_fuente}"
+        catalogo = ADM + f"catalogo-esquema.php?fuente={id_fuente}&tipo=relacion"
+        ids = dict(linea.split("\t") for linea in entorno.sql(
+            "SELECT CONCAT(t.nombre_tabla,'.',c.nombre_columna),c.id FROM rkhklybi_QueryBI.esquema_columnas c "
+            "JOIN rkhklybi_QueryBI.esquema_tablas t ON t.id=c.tabla_id "
+            f"WHERE c.fuente_id={id_fuente};").splitlines())
+        revision = FormularioEsquema(otra_empresa.pedir(catalogo)[0]).revision
+        otra_empresa.enviar(catalogo, {"revision": revision, "nombre": "fk_contexto_compuesta", "cardinalidad": "1:N",
+            "referencias[]": [ids["clientes.id"], ids["clientes.sucursal"]],
+            "foraneas[]": [ids["pedidos.cliente_id"], ids["pedidos.sucursal"]]})
+        id_relacion = int(entorno.sql("SELECT MIN(id) FROM rkhklybi_QueryBI.esquema_relaciones "
+            f"WHERE fuente_id={id_fuente} AND nombre_restriccion='fk_contexto_compuesta';"))
+        original = FormularioEsquema(otra_empresa.pedir(esquema)[0])
+        seleccion = {grupo: valores.copy() for grupo, valores in original.permisos.items()}
+        seleccion["relaciones"].append(id_relacion)
+        seleccion["columnas"].extend([int(ids["clientes.sucursal"]), int(ids["pedidos.sucursal"])])
+        otra_empresa.enviar(esquema, {"revision": original.revision, "seleccion": json.dumps(seleccion)})
+        compuesta = next(r for r in obtener(correo, id_fuente)["relaciones"] if r["nombre"] == "fk_contexto_compuesta")
+        verificar(compuesta["pares"] == [
+            {"referencia": {"tabla": "clientes", "columna": "id"}, "foranea": {"tabla": "pedidos", "columna": "cliente_id"}},
+            {"referencia": {"tabla": "clientes", "columna": "sucursal"}, "foranea": {"tabla": "pedidos", "columna": "sucursal"}},
+        ], "La relación compuesta no conserva todos los pares en el orden del catálogo.")
+        actual = FormularioEsquema(otra_empresa.pedir(esquema)[0])
+        seleccion["columnas"].remove(int(ids["pedidos.sucursal"]))
+        otra_empresa.enviar(esquema, {"revision": actual.revision, "seleccion": json.dumps(seleccion)})
+        verificar(all(r["nombre"] != "fk_contexto_compuesta" for r in obtener(correo, id_fuente)["relaciones"]),
+                  "Una relación compuesta incompleta apareció en el contexto.")
+
+        actual = FormularioEsquema(otra_empresa.pedir(esquema)[0])
+        otra_empresa.enviar(esquema, {"revision": actual.revision, "seleccion": json.dumps(original.permisos)})
+        verificar(obtener(correo, id_fuente) == contexto, "El contexto no refleja los cambios en los permisos.")
+        editar = ADM + f"configurar-fuente.php?id={id_fuente}"
+        otra_empresa.enviar(editar, fuente_creada["datos"])
+        verificar(obtener(correo, id_fuente) is None, "Una fuente deshabilitada produjo contexto.")
+        otra_empresa.enviar(editar, {**fuente_creada["datos"], "habilitada": "1"})
+        return "Contexto por empresa y fuente, metadatos autorizados y relaciones compuestas verificados."
+
+    caso("CTX-01", "Contexto de esquema para consultas",
+         "Construir el contexto con campos y relaciones autorizados y cambiar permisos y estado de la fuente",
+         "Excluir datos no autorizados y fuentes ajenas o deshabilitadas, conservar relaciones completas.", contexto_esquema)
+
+
     consulta_creada = {}
 
     def pregunta():
