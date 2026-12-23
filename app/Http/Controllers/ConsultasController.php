@@ -7,6 +7,7 @@ use App\Services\ConsultasService;
 use App\Services\FuentesService;
 use App\Services\GeneracionConsultaService;
 use App\Services\LecturaService;
+use App\Services\ValidadorConsultaService;
 use DomainException;
 use Illuminate\Http\Request;
 use Throwable;
@@ -14,7 +15,8 @@ use Throwable;
 class ConsultasController extends Controller
 {
     public function __construct(private ConsultasService $consultas, private FuentesService $fuentes,
-        private LecturaService $lecturas, private GeneracionConsultaService $generacion) {}
+        private LecturaService $lecturas, private GeneracionConsultaService $generacion,
+        private ValidadorConsultaService $validador) {}
 
     public function index(Request $request)
     {
@@ -90,6 +92,28 @@ class ConsultasController extends Controller
             ?? throw new DomainException('La consulta solicitada no está disponible en tu historial.', 404);
     }
 
+    public function validar(Request $request)
+    {
+        try {
+            $usuario = $request->user();
+            $fila = $this->abrir($usuario, $request->input('consulta'));
+            if ($fila['metodo_ia'] === null || $fila['sql_generado'] === null
+                || $fila['estado'] !== 'Pendiente' || $fila['estado_validacion'] !== 'Pendiente') {
+                throw new DomainException('Esta consulta no tiene una validación de IA pendiente.', 409);
+            }
+            $id = (int) $fila['id'];
+            $validacion = $this->validador->validar($usuario, (int) $fila['fuente_id'], $fila['sql_generado']);
+            if (!$this->consultas->actualizarValidacion($usuario, $id, $fila['sql_generado'], $validacion)) {
+                throw new DomainException('La consulta cambió durante la validación. Vuelve a abrir su detalle.', 409);
+            }
+            return redirect()->route('aplicacion.detalle', ['consulta' => $id], 303)->with('consulta_guardada', $id);
+        } catch (DomainException $error) {
+            return $this->error($error->getCode(), 'No se pudo validar la consulta', $error->getMessage(), 'presentacion/aplicacion/historial.php');
+        } catch (Throwable $error) {
+            return $this->fallo($error, 'No se pudo comprobar la consulta.', 'presentacion/aplicacion/historial.php');
+        }
+    }
+
     public function detalle(Request $request)
     {
         try {
@@ -97,7 +121,9 @@ class ConsultasController extends Controller
             $esEjemplo = $fila['tipo'] === 'ejemplo';
             $esIA = $fila['metodo_ia'] !== null;
             $ejemploDisponible = $esEjemplo && isset($this->consultas->ejemplos()[$fila['ejemplo_clave'] ?? '']);
-            $esEjecucion = $esEjemplo ? $fila['estado_validacion'] !== 'No aplica' : in_array($fila['estado_validacion'], ['Valida', 'Rechazada'], true);
+            $esEjecucion = $esEjemplo ? $fila['estado_validacion'] !== 'No aplica' : ($esIA
+                ? $fila['estado_validacion'] === 'Valida' && $fila['estado'] !== 'Pendiente'
+                : in_array($fila['estado_validacion'], ['Valida', 'Rechazada'], true));
             $resultado = !$esEjemplo && in_array($fila['estado'], ['Completada', 'Sin resultados'], true)
                 ? $this->consultas->resultado($request->user(), (int) $fila['id']) : null;
             $id = (int) $fila['id'];

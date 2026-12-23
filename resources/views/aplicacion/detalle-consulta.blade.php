@@ -20,9 +20,17 @@
             <a href="historial.php">Volver al historial</a>
         </div>
         @if($guardada)
-            <p class="mensaje" role="status">{{ $esIA && $fila['sql_generado'] !== null && $fila['estado_validacion'] === 'Pendiente'
-                ? 'SQL generado y guardado. Pendiente de validación.' : ($fila['estado'] === 'Pendiente'
-                    ? 'Pregunta registrada como pendiente.' : 'Pregunta registrada en tu historial.') }}</p>
+            <p class="mensaje" role="status">
+                @if($esIA && $fila['estado_validacion'] === 'Valida' && $fila['estado'] === 'Pendiente')
+                    SQL validado y guardado. Pendiente de ejecución.
+                @elseif($esIA && $fila['estado_validacion'] === 'Rechazada')
+                    SQL rechazado durante la validación.
+                @elseif($esIA && $fila['sql_generado'] !== null && $fila['estado_validacion'] === 'Pendiente')
+                    SQL generado y guardado. Pendiente de validación.
+                @else
+                    {{ $fila['estado'] === 'Pendiente' ? 'Pregunta registrada como pendiente.' : 'Pregunta registrada en tu historial.' }}
+                @endif
+            </p>
         @endif
         <section class="tarjeta">
             <h2>Pregunta registrada</h2>
@@ -33,7 +41,7 @@
                 <div><h3>Tipo</h3><p>{{ $esIA ? 'Consulta con IA' : ($esEjecucion ? 'Consulta de lectura' : ($esEjemplo ? 'Ejemplo preparado' : 'Pregunta propia')) }}</p></div>
                 <div><h3>Estado</h3><p>{{ \App\Services\ConsultasService::etiquetaEstado($fila) }}</p></div>
                 @if($esEjecucion || $esIA)
-                    <div><h3>Validación</h3><p>{{ $fila['estado_validacion'] }}</p></div>
+                    <div><h3>Validación</h3><p>{{ $fila['estado_validacion'] === 'Valida' ? 'Válida' : $fila['estado_validacion'] }}</p></div>
                 @endif
                 @if($esIA && $fila['modelo_ia'] !== null)
                     <div><h3>Modelo de IA</h3><p>{{ $fila['modelo_ia'] }}</p></div>
@@ -49,12 +57,21 @@
                 <p class="aviso">{{ $fila['mensaje_error'] }}</p>
             @elseif($esEjemplo && !$esEjecucion)
                 <p class="aviso">{!! $ejemploDisponible ? 'Este registro corresponde a un ejemplo preparado con datos ficticios.' : 'El ejemplo asociado a este registro ya no está disponible.' !!}</p>
+            @elseif($esIA && $fila['estado_validacion'] === 'Valida' && $fila['estado'] === 'Pendiente')
+                <p class="aviso">La consulta superó la validación de lectura y está pendiente de ejecución.</p>
             @elseif($esIA && $fila['estado_validacion'] === 'Pendiente')
                 <p class="aviso">La consulta generada está pendiente de validación.</p>
             @elseif($fila['estado'] === 'Pendiente')
                 <p class="aviso">Tu pregunta quedó pendiente. Revisa las opciones disponibles desde Consultas.</p>
             @endif
             <div class="acciones">
+                @if($esIA && $fila['sql_generado'] !== null && $fila['estado'] === 'Pendiente' && $fila['estado_validacion'] === 'Pendiente')
+                    <form action="validar-consulta.php" method="post">
+                        @csrf
+                        <input type="hidden" name="consulta" value="{{ $id }}">
+                        <button class="boton" type="submit">Validar SQL</button>
+                    </form>
+                @endif
                 @if($ejemploDisponible)
                     <a href="ejemplos.php?consulta={!! $id !!}" class="boton">{!! $esEjecucion ? 'Ver ejecución' : 'Ver ejemplo preparado' !!}</a>
                 @endif

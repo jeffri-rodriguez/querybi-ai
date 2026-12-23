@@ -103,6 +103,23 @@ class ConsultasService
             ->select('historial_consultas.*', 'f.nombre_conexion as fuente')->first()?->getAttributes();
     }
 
+    public function actualizarValidacion(Usuario $usuario, int $id, string $sql, array $validacion): bool
+    {
+        return DB::transaction(function () use ($usuario, $id, $sql, $validacion) {
+            $consulta = Consulta::query()->propietario($usuario)->whereKey($id)->whereNotNull('metodo_ia')
+                ->where('estado', 'Pendiente')->where('estado_validacion', 'Pendiente')->lockForUpdate()->first();
+            if (!$consulta || $consulta->sql_generado !== $sql) {
+                return false;
+            }
+            $consulta->update([
+                'estado' => $validacion['estado'], 'estado_validacion' => $validacion['validacion'],
+                'mensaje_error' => $validacion['mensaje'],
+                'fecha_finalizacion' => $validacion['estado'] === 'Pendiente' ? null : DB::raw('CURRENT_TIMESTAMP'),
+            ]);
+            return true;
+        });
+    }
+
     public function guardarResultado(int $id, array $columnas, array $filas, bool $truncado = false): void
     {
         ResultadoConsulta::create(['consulta_id' => $id, 'columnas' => $columnas, 'filas' => $filas,

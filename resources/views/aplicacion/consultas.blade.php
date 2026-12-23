@@ -30,7 +30,7 @@
             @endif
             @if($fuentes)
                 @if($iaDisponible)
-                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. Podrás revisar el SQL pendiente de validación en tu historial.</p>
+                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. La aplicación comprobará los permisos y la sintaxis del SQL. Podrás revisar el resultado de la validación en tu historial.</p>
                 @elseif($preguntasDemo)
                     <p>La IA no está configurada. Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
                 @else

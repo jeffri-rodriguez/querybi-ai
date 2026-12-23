@@ -28,6 +28,7 @@ Route::prefix('presentacion')->group(function () {
         Route::match(['get', 'post'], 'ejemplos.php', [ConsultasController::class, 'ejemplos'])->name('ejemplos');
         Route::get('historial.php', [ConsultasController::class, 'historial'])->name('historial');
         Route::get('detalle-consulta.php', [ConsultasController::class, 'detalle'])->name('detalle');
+        Route::post('validar-consulta.php', [ConsultasController::class, 'validar'])->name('validar');
         Route::match(['get', 'post'], 'reportes.php', [ReportesController::class, 'index'])->name('reportes');
     });
 

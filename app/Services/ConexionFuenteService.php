@@ -21,17 +21,19 @@ class ConexionFuenteService
         $this->ejecutarLectura($usuario, $fuenteId, 'SELECT 1');
     }
 
+    /** Comprueba SQL previamente autorizado mediante una preparación nativa, sin ejecutarlo. */
+    public function prepararLectura(Usuario $usuario, int $fuenteId, string $sql): void
+    {
+        $lector = $this->conectar($usuario, $fuenteId);
+        $lector->prepare($sql);
+    }
+
     /**
      * Ejecuta SQL de lectura previamente autorizado por la aplicación.
      */
     public function ejecutarLectura(Usuario $usuario, int $fuenteId, string $sql): array
     {
-        $config = $this->configuracion($usuario, $fuenteId);
-        if ($config === null) {
-            throw new DomainException('Configura una credencial de conexión válida y habilita la fuente.', 422);
-        }
-
-        $lector = $this->abrir($config);
+        $lector = $this->conectar($usuario, $fuenteId);
         $lector->exec('SET TRANSACTION READ ONLY');
         $lector->beginTransaction();
         try {
@@ -44,6 +46,15 @@ class ConexionFuenteService
             }
             throw $error;
         }
+    }
+
+    private function conectar(Usuario $usuario, int $fuenteId): PDO
+    {
+        $config = $this->configuracion($usuario, $fuenteId);
+        if ($config === null) {
+            throw new DomainException('Configura una credencial de conexión válida y habilita la fuente.', 422);
+        }
+        return $this->abrir($config);
     }
 
     private function configuracion(Usuario $usuario, int $fuenteId): ?array

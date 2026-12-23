@@ -36,6 +36,9 @@ $preguntas = [
     '¿Qué ventas hay disponibles?' => ['estado' => 'generada', 'sql' => 'DROP TABLE ventas', 'motivo' => ''],
     '¿Cuántas ventas hubo en enero?' => null,
     'Ventas mensuales del primer trimestre de 2025' => ['estado' => 'generada', 'sql' => 'SELECT COUNT(*) FROM ventas', 'motivo' => ''],
+    '¿Cuánto vendimos por ciudad?' => ['estado' => 'generada', 'sql' => 'SELECT c.ciudad, SUM(v.total_importe) AS total FROM clientes c JOIN ventas v ON c.id = v.cliente_id GROUP BY c.ciudad ORDER BY total DESC', 'motivo' => ''],
+    '¿Cuál es el campo obsoleto?' => ['estado' => 'generada', 'sql' => 'SELECT campo_inexistente FROM ventas', 'motivo' => ''],
+    '¿En qué ciudades tenemos sucursales?' => ['estado' => 'generada', 'sql' => 'SELECT ciudad FROM sucursales', 'motivo' => ''],
 ];
 $llamadas = 0;
 Http::preventStrayRequests();
