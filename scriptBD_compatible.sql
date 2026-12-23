@@ -522,17 +522,35 @@ FROM information_schema.TABLES
 WHERE @qbi_cargar_plataforma AND TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo' AND TABLE_TYPE='BASE TABLE'
 ORDER BY TABLE_NAME;
 
+-- MariaDB 10.4.32 puede cerrarse al consultar KEY_COLUMN_USAGE mediante
+-- una subconsulta correlacionada sobre COLUMNS. Registrar primero las FK
+-- en una tabla temporal evita el fallo y mantiene la deteccion de columnas FK.
+DROP TEMPORARY TABLE IF EXISTS rkhklybi_QueryBI.qbi_columnas_foraneas;
+CREATE TEMPORARY TABLE rkhklybi_QueryBI.qbi_columnas_foraneas (
+    nombre_tabla VARCHAR(64) NOT NULL,
+    nombre_columna VARCHAR(64) NOT NULL,
+    PRIMARY KEY (nombre_tabla,nombre_columna)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+INSERT INTO rkhklybi_QueryBI.qbi_columnas_foraneas (nombre_tabla,nombre_columna)
+SELECT DISTINCT TABLE_NAME,COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE
+WHERE @qbi_cargar_plataforma AND TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo'
+  AND REFERENCED_TABLE_NAME IS NOT NULL;
+
 INSERT INTO rkhklybi_QueryBI.esquema_columnas
 (fuente_id,tabla_id,nombre_columna,tipo_dato,permite_nulos,es_clave_primaria,es_clave_foranea,descripcion)
 SELECT t.fuente_id,t.id,c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE='YES',c.COLUMN_KEY='PRI',
-       EXISTS (SELECT 1 FROM information_schema.KEY_COLUMN_USAGE k
-               WHERE k.TABLE_SCHEMA=c.TABLE_SCHEMA AND k.TABLE_NAME=c.TABLE_NAME
-                 AND k.COLUMN_NAME=c.COLUMN_NAME AND k.REFERENCED_TABLE_NAME IS NOT NULL),
+       k.nombre_columna IS NOT NULL,
        COALESCE(NULLIF(c.COLUMN_COMMENT,''),CONCAT('Campo ',c.TABLE_NAME,'.',c.COLUMN_NAME))
 FROM information_schema.COLUMNS c
 JOIN rkhklybi_QueryBI.esquema_tablas t ON t.fuente_id=1 AND t.nombre_tabla=c.TABLE_NAME
+LEFT JOIN rkhklybi_QueryBI.qbi_columnas_foraneas k
+    ON k.nombre_tabla=c.TABLE_NAME AND k.nombre_columna=c.COLUMN_NAME
 WHERE @qbi_cargar_plataforma AND c.TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo'
 ORDER BY t.id,c.ORDINAL_POSITION;
+
+DROP TEMPORARY TABLE rkhklybi_QueryBI.qbi_columnas_foraneas;
 
 INSERT INTO rkhklybi_QueryBI.esquema_relaciones
 (fuente_id,nombre_restriccion,posicion,columna_referenciada_id,columna_foranea_id,cardinalidad)
