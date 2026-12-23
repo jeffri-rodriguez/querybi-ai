@@ -69,10 +69,7 @@ class ReportesController extends Controller
                 $reporte = $this->reportes->abrir($usuario, (int) $listado[0]['id']);
             }
             $idReporte = (int) ($reporte['id'] ?? 0);
-            $unidad = ($reporte['metodo_ia'] ?? null) !== null ? null : match ($reporte['columnas'][1] ?? '') {
-                'Ventas (S/)' => 'soles', 'Unidades' => 'unidades', default => null,
-            };
-            return response()->view('aplicacion.reportes', compact('mensaje', 'errorFormulario', 'reporte', 'modo', 'listado', 'idReporte', 'unidad'),
+            return response()->view('aplicacion.reportes', compact('mensaje', 'errorFormulario', 'reporte', 'modo', 'listado', 'idReporte'),
                 $errorFormulario === '' ? 200 : 422);
         } catch (DomainException $error) {
             return $this->error($error->getCode(), 'No se pudo abrir el reporte', $error->getMessage(), 'presentacion/aplicacion/reportes.php');

@@ -9,9 +9,8 @@
     <link rel="stylesheet" href="../assets/css/aplicacion.css">
     <link rel="stylesheet" href="../assets/css/consultas.css">
     <script src="../assets/js/principal.js" defer></script>
-    @if($modo === 'ver' && $reporte && $unidad !== null)
-        <script src="../assets/js/graficos.js" defer></script>
-        <script src="../assets/js/reportes.js" defer></script>
+    @if($modo === 'ver' && $reporte && $reporte['filas'])
+        <script src="../assets/js/visualizaciones.js" defer></script>
     @endif
 </head>
 <body>
@@ -23,7 +22,7 @@
             <h1>{!! match ($modo) {
                 'editar' => 'Editar reporte', 'confirmar' => 'Eliminar reporte', default => 'Reportes'
             } !!}</h1>
-            <a href="ejemplos.php">Explorar consultas de Tienda Demo</a>
+            <a href="consultas.php">Realizar una consulta</a>
         </div>
 
         @if($mensaje !== '')
@@ -66,7 +65,7 @@
                 </form>
             </section>
         @elseif(!$listado)
-            <p>Todavía no tienes reportes. Abre un resultado de Tienda Demo para guardar el primero.</p>
+            <p>Todavía no tienes reportes. Abre una consulta con resultados para guardar el primero.</p>
         @else
             <section class="tarjeta">
                 <div class="tabla-contenedor">
@@ -94,7 +93,7 @@
                     <p class="pregunta-registrada">{{ $reporte['descripcion'] }}</p>
                 @endif
                 <p class="texto-secundario">
-                    {!! $reporte['estado_validacion'] === 'No aplica' ? 'Ejemplo preparado' : 'Resultado de lectura' !!}
+                    {{ $reporte['metodo_ia'] !== null ? 'Resultado de consulta con IA' : ($reporte['estado_validacion'] === 'No aplica' ? 'Ejemplo preparado' : 'Resultado de lectura') }}
                     · {{ $reporte['fuente'] }}
                 </p>
                 @if($reporte['truncado'])
@@ -106,6 +105,7 @@
                     <a href="reportes.php?accion=confirmar&amp;reporte={!! $idReporte !!}">Eliminar</a>
                     <a href="detalle-consulta.php?consulta={!! (int) $reporte['consulta_id'] !!}">Ver consulta</a>
                 </div>
+                @include('compartido.visualizacion-resultado', ['idVisualizacion' => 'visualizacion-reporte', 'datosVisualizacion' => $reporte])
                 <div class="tabla-contenedor espacio-superior" id="tabla-reporte">
                     <table>
                         <caption>Filas guardadas</caption>
@@ -125,13 +125,6 @@
                         </tbody>
                     </table>
                 </div>
-                @if($unidad !== null)
-                    <div id="grafico-reporte" class="grafico"></div>
-                    <script>
-                        window.QBI_REPORTE = {!! json_encode(['filas' => $reporte['filas'], 'unidad' => $unidad],
-                            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!};
-                    </script>
-                @endif
             </section>
         @endif
     </main>

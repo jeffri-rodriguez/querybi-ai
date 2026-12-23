@@ -741,7 +741,9 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
         otra_empresa.pedir(uri, 404)
         usuario.enviar(ruta, {"accion": "editar", "reporte": id_reporte, "titulo": "Reporte de prueba",
                               "descripcion": "Evidencia de la ejecución mensual."})
-        nueva_sesion.pedir(f"{ruta}?reporte={id_reporte}", contiene="Reporte de prueba")
+        pagina = nueva_sesion.pedir(f"{ruta}?reporte={id_reporte}", contiene="Reporte de prueba")[0]
+        verificar('id="visualizacion-reporte-datos"' in pagina and 'visualizaciones.js' in pagina,
+                  "El reporte de Tienda Demo no dispone de visualizaciones dinámicas.")
         usuario.enviar(ruta, {"accion": "eliminar", "reporte": id_reporte})
         nueva_sesion.pedir(uri, 404)
         verificar(entorno.sql(
@@ -761,13 +763,15 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
          "Comprobar consultas de negocio y construcciones SQL no autorizadas",
          "Aceptar el subconjunto de lectura con esquema permitido y rechazar el resto.", validador_sql)
 
+    consultas_ia = {}
+
     def generacion_ia():
         prueba = comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_gemini.php')], cwd=entorno.app)
         verificar("IA-01 | Aprobado" in prueba, "Falló el conector de Gemini con respuestas HTTP simuladas.")
         # Metadato inexistente y tabla temporal con suficientes filas para comprobar el límite de ejecución.
         entorno.sql("INSERT INTO rkhklybi_QueryBI.esquema_columnas (fuente_id,tabla_id,nombre_columna,tipo_dato) "
                     "SELECT 1,id,'campo_inexistente','INT' FROM rkhklybi_QueryBI.esquema_tablas WHERE fuente_id=1 AND nombre_tabla='ventas';")
-        valores = ','.join(f"({i}," + ("NULL)" if i == 1 else f"'fila{i}')") for i in range(1, 126))
+        valores = ','.join(f"({i}," + ("NULL)" if i == 1 else ("'</script><b>X</b>')" if i == 2 else f"'fila{i}')")) for i in range(1, 126))
         entorno.sql("CREATE TABLE rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia (id INT PRIMARY KEY, etiqueta VARCHAR(20) NULL); "
             f"INSERT INTO rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia VALUES {valores}; "
             "GRANT SELECT ON rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia TO 'querybi_lector_demo'@'localhost'; "
@@ -842,11 +846,60 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
         verificar(filas_csv[0] == ["total"] and Decimal(filas_csv[1][0]) == Decimal("2405"), "El CSV no contiene el resultado de IA persistente.")
         otra_empresa.pedir(APP + f"reportes.php?descargar={reporte}", 404)
         verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "Una consulta generada modificó los datos de demostración.")
+        consultas_ia.update(ids=ids, reporte=reporte)
         return "Gemini simulado: consultas validadas y ejecutadas, resultados reales, NULL, sin filas, límite, CSV y rechazo de escrituras comprobados."
 
     caso("IA-02", "Generación, validación y ejecución de SQL con persistencia",
          "Simular respuestas de Gemini desde el controlador, incluyendo lecturas, sentencias inseguras y errores",
          "Ejecutar solo SQL autorizado, guardar resultados acotados y rechazar operaciones inseguras.", generacion_ia)
+
+    def visualizaciones_guardadas():
+        def datos_visualizacion(pagina, identificador):
+            encontrado = re.search(r'<script type="application/json" id="' + identificador + r'-datos">(.*?)</script>', pagina, re.S)
+            verificar(encontrado is not None, f"Falta el conjunto de datos de {identificador}.")
+            verificar('visualizaciones.js' in pagina, "Falta el componente de visualización.")
+            verificar('<script' not in encontrado[1].lower(), "Los datos contienen marcado ejecutable.")
+            return json.loads(encontrado[1])
+
+        ruta = APP + "detalle-consulta.php?consulta="
+        ids = consultas_ia["ids"]
+        for posicion in (0, 5, 9):
+            consulta = ids[posicion]
+            pagina = usuario.pedir(ruta + str(consulta), contiene='id="visualizacion-consulta"')[0]
+            datos = datos_visualizacion(pagina, "visualizacion-consulta")
+            columnas, filas, truncado = entorno.sql("SELECT columnas,filas,truncado FROM rkhklybi_QueryBI.resultados_consulta "
+                f"WHERE consulta_id={consulta};").split("\t")
+            verificar(datos == {"columnas": json.loads(columnas), "filas": json.loads(filas), "truncado": bool(int(truncado))},
+                      "La gráfica no conserva exactamente los datos guardados.")
+        pagina_especial = usuario.pedir(ruta + str(ids[9]))[0]
+        verificar('</script><b>X</b>' not in pagina_especial and datos_visualizacion(pagina_especial, "visualizacion-consulta")["filas"][1][1] == '</script><b>X</b>',
+                  "El resultado con caracteres HTML no se escapó de forma segura.")
+        # Una fila sintética con un entero BIGINT se conserva también al transferirla a JavaScript.
+        consulta_bigint = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "
+            "(empresa_id,usuario_id,fuente_id,pregunta_usuario,tipo,sql_generado,estado,estado_validacion,fecha_finalizacion) "
+            "VALUES (1,3,1,'Importe grande de prueba','pregunta','SELECT 1','Completada','Valida',CURRENT_TIMESTAMP); SELECT LAST_INSERT_ID();"))
+        entorno.sql("INSERT INTO rkhklybi_QueryBI.resultados_consulta (consulta_id,columnas,filas,filas_guardadas) "
+                    f"VALUES ({consulta_bigint},'[\"importe\"]','[[9007199254740993]]',1);")
+        datos_bigint = datos_visualizacion(usuario.pedir(ruta + str(consulta_bigint))[0], "visualizacion-consulta")
+        verificar(datos_bigint["filas"] == [["9007199254740993"]], "La visualización perdió la precisión de un entero grande.")
+        usuario.pedir(ruta + str(ids[8]), excluye='id="visualizacion-consulta"')
+        usuario.pedir(ruta + str(ids[2]), excluye='id="visualizacion-consulta"')
+        otra_empresa.pedir(ruta + str(ids[5]), 404, excluye='id="visualizacion-consulta-datos"')
+
+        reporte = consultas_ia["reporte"]
+        pagina = nueva_sesion.pedir(APP + f"reportes.php?reporte={reporte}", contiene='id="visualizacion-reporte"')[0]
+        consulta = usuario.pedir(ruta + str(ids[0]))[0]
+        verificar(datos_visualizacion(pagina, "visualizacion-reporte") == datos_visualizacion(consulta, "visualizacion-consulta"),
+                  "El reporte presenta datos diferentes de la consulta original.")
+        admin.pedir(APP + f"reportes.php?reporte={reporte}", 404, excluye='id="visualizacion-reporte-datos"')
+        otra_empresa.pedir(APP + f"reportes.php?reporte={reporte}", 404, excluye='id="visualizacion-reporte-datos"')
+        pagina = usuario.pedir(APP + "reportes.php?accion=editar&reporte=" + str(reporte))[0]
+        verificar('visualizacion-reporte-datos' not in pagina, "El formulario de edición cargó la vista de resultados.")
+        return "Datos guardados idénticos en consulta y reporte, sin gráficos para errores o resultados vacíos y acceso restringido."
+
+    caso("VIS-02", "Visualizaciones en consulta y reporte",
+         "Consultar resultados guardados de IA y abrir un reporte desde otra sesión autorizada",
+         "Usar las filas persistidas y respetar la autorización de acceso.", visualizaciones_guardadas)
 
     def reintentar_validacion():
         consulta_id = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "

@@ -36,6 +36,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Conexión efectiva a fuentes empresariales | Consultas dinámicas y predefinidas mediante conexiones MySQL/MariaDB de lectura |
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
 | Ejecución SQL y resultados | Ejecución controlada del SQL autorizado, resultados persistentes y reportes CSV |
+| Visualizaciones de resultados | Indicadores numéricos, gráficos de barras y líneas, selección de medida y categoría |
 
 La migración MVC conserva los módulos y los datos existentes. La generación, validación y ejecución dinámica de SQL mediante IA están integradas. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
@@ -393,6 +394,8 @@ Después de verificar el catálogo, se prepara el SQL con PDO nativo en la fuent
 
 El SQL generado y el realmente ejecutado se registran por separado, junto con las columnas, filas, estado y tiempo de ejecución. Una consulta rechazada conserva su motivo. Si falta la conexión, la validación queda pendiente y puede reintentarse desde el detalle. Las consultas anteriormente validadas se pueden ejecutar desde el historial. Un resultado con filas puede guardarse como reporte y descargarse como CSV.
 
+La visualización se construye con las filas guardadas: muestra indicadores para una fila con medidas numéricas, barras para categorías y líneas para series de fechas. En un resultado de varias filas se puede elegir la medida y la categoría. Se conservan las etiquetas y valores originales, sin sumar filas repetidas ni convertir NULL en cero. La tabla está disponible en todos los resultados; si no hay medidas numéricas compatibles, se utiliza la tabla. Este mismo componente se usa al abrir los reportes, incluidos los ejemplos guardados.
+
 Sin una clave de IA configurada, se mantiene el recorrido de demostración. Con **Tienda Demo** seleccionada, **Preguntas disponibles en Tienda Demo** muestra las cuatro preguntas que se pueden ejecutar y permite cargar una en el formulario. El servidor reconoce esas preguntas y sus variantes registradas, independientemente de las mayúsculas, las tildes y los espacios consecutivos. Por ejemplo, *Ventas mensuales del primer trimestre de 2025* ejecuta la consulta de importes mensuales.
 
 En el recorrido sin IA, la pregunta original y su resultado quedan asociados a la cuenta, la empresa y la fuente. La ejecución usa el catálogo predefinido de SQL y las mismas comprobaciones de permisos que **Ejemplos**. Un resultado con filas se puede guardar como reporte desde el detalle y descargar como CSV.
@@ -545,6 +548,8 @@ Desde la raíz del repositorio, instalar primero las dependencias con `composer 
 py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\mysql\bin' --resultado "$env:TEMP\querybi-resultados.json"
 ```
 
+Con Node.js disponible, ejecutar `node pruebas/verificar_visualizaciones.js` para comprobar la clasificación de medidas, fechas, categorías y valores de los gráficos.
+
 La suite usa los binarios de XAMPP para levantar una instancia de MariaDB y un servidor PHP temporales en `127.0.0.1`. Importa el SQL unificado, usa datos de demostración y elimina su entorno al terminar. La prueba manual en el navegador se hace con **Apache** y **MySQL** iniciados desde el panel de XAMPP. Python se utiliza solo para las pruebas automatizadas.
 
 La verificación cubre la importación y reimportación del SQL, la aplicación publicada en una subcarpeta, el acceso por rol, la gestión de usuarios y fuentes por empresa, el registro de metadatos y los permisos de esquema, el envío de preguntas, las cuatro lecturas de Tienda Demo y los reportes con descarga CSV. `--resultado` guarda un JSON con la versión del motor y, por cada caso ejecutado, su código, requisito, entrada, resultado esperado, resultado obtenido y estado. `--sql-anterior` permite verificar la actualización importando primero una copia del SQL del primer hito preparada con los nombres actuales de ambas bases.
@@ -634,7 +639,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 
 La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-Para completar el producto final del curso quedan las visualizaciones dinámicas, la API REST, el despliegue reproducible, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
+Para completar el producto final del curso quedan la API REST, el despliegue reproducible, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
 
 ## 12. Trabajo con Git y GitHub
 

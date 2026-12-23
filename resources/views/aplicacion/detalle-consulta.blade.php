@@ -9,6 +9,9 @@
     <link rel="stylesheet" href="../assets/css/aplicacion.css">
     <link rel="stylesheet" href="../assets/css/consultas.css">
     <script src="../assets/js/principal.js" defer></script>
+    @if($resultado !== null && $resultado['filas'])
+        <script src="../assets/js/visualizaciones.js" defer></script>
+    @endif
 </head>
 <body>
     <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
@@ -112,6 +115,7 @@
                     @if($resultado['truncado'])
                         <p class="aviso">Se muestran las filas guardadas hasta el límite de la consulta.</p>
                     @endif
+                    @include('compartido.visualizacion-resultado', ['idVisualizacion' => 'visualizacion-consulta', 'datosVisualizacion' => $resultado])
                     <div class="tabla-contenedor espacio-superior">
                         <table>
                             <caption>Filas guardadas</caption>

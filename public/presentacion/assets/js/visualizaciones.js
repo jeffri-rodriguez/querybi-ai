@@ -176,7 +176,8 @@ const VisualizacionesQBI = (() => {
         marcas.forEach(marca => {
             const valor = marca * rango.factor;
             grafico.append(svg('line', { x1: izquierda, y1: y(valor), x2: ancho - derecha, y2: y(valor), class: 'visual-cuadricula' }));
-            grafico.append(svg('text', { x: izquierda - 9, y: y(valor) + 4, 'text-anchor': 'end', class: 'visual-texto-eje' }, formatear(Number(valor.toPrecision(4)))));
+            const redondeado = Number(valor.toPrecision(4));
+            grafico.append(svg('text', { x: izquierda - 9, y: y(valor) + 4, 'text-anchor': 'end', class: 'visual-texto-eje' }, formatear(Number.isFinite(redondeado) ? redondeado : valor)));
         });
         const indices = new Set(Array.from({ length: Math.min(5, ordenados.length) }, (_, i) => Math.round(i * (ordenados.length - 1) / (Math.min(5, ordenados.length) - 1))));
         indices.forEach(indice => {
