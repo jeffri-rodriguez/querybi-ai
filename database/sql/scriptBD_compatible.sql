@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.fuentes_datos (
     nombre_bd VARCHAR(64) NOT NULL,
     usuario_db VARCHAR(128) NOT NULL,
     referencia_credencial VARCHAR(100) NULL COMMENT 'Referencia a configuracion protegida del servidor; no es el password',
+    credencial_cifrada TEXT NULL COMMENT 'Contrasena cifrada por Laravel',
     descripcion TEXT NULL,
     habilitada BOOLEAN NOT NULL DEFAULT TRUE,
     creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -288,7 +289,19 @@ PREPARE qbi_migracion FROM @qbi_ddl;
 EXECUTE qbi_migracion;
 DEALLOCATE PREPARE qbi_migracion;
 
+-- Agregar la credencial cifrada cuando se actualiza una instalacion anterior.
+SET @qbi_migrar_credencial = NOT EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'fuentes_datos' AND COLUMN_NAME = 'credencial_cifrada'
+);
+SET @qbi_ddl = IF(@qbi_migrar_credencial,
+    'ALTER TABLE rkhklybi_QueryBI.fuentes_datos ADD COLUMN credencial_cifrada TEXT NULL AFTER referencia_credencial', 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
 -- 3. EMPRESA SINTETICA
+
 
 CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI_TiendaDemo.sucursales (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -507,10 +520,11 @@ SELECT 1, 1, 'Tienda Demo', '127.0.0.1', 'rkhklybi_QueryBI_TiendaDemo', 'querybi
        'tienda_demo', 'Fuente sintetica para las consultas de lectura predefinidas.'
 WHERE @qbi_cargar_plataforma;
 
--- Enlazar la configuracion de lectura en instalaciones con la fuente original.
+-- Enlazar la configuracion de lectura al actualizar una instalacion anterior.
+-- En reimportaciones posteriores conservar la decision del administrador.
 UPDATE rkhklybi_QueryBI.fuentes_datos
 SET referencia_credencial = 'tienda_demo'
-WHERE id = 1 AND empresa_id = 1 AND referencia_credencial IS NULL
+WHERE @qbi_migrar_credencial AND id = 1 AND empresa_id = 1 AND referencia_credencial IS NULL AND credencial_cifrada IS NULL
   AND host = '127.0.0.1' AND puerto = 3306
   AND nombre_bd = 'rkhklybi_QueryBI_TiendaDemo' AND usuario_db = 'querybi_lector_demo';
 

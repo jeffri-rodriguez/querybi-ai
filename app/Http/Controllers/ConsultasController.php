@@ -109,7 +109,7 @@ class ConsultasController extends Controller
         try {
             $ejemplos = $this->consultas->ejemplos();
             $fuenteDemo = $this->fuentes->buscar($usuario, ConsultasService::FUENTE_EJEMPLOS);
-            $lecturaDisponible = $this->lecturas->disponible($fuenteDemo);
+            $lecturaDisponible = $this->lecturas->disponible($usuario, $fuenteDemo);
             $clave = $request->query('ejemplo', 'mensual');
             $registro = null;
             if ($request->isMethod('post')) {

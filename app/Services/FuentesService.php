@@ -32,7 +32,8 @@ class FuentesService
     {
         $consulta = FuenteDatos::query()->where('empresa_id', $usuario->empresa_id)->whereKey($id)
             ->select('id', 'nombre_conexion as nombre', 'motor', 'host as servidor', 'puerto', 'nombre_bd as base',
-                'usuario_db as usuario', 'descripcion', 'habilitada', 'referencia_credencial', 'creacion', 'actualizacion');
+                'usuario_db as usuario', 'descripcion', 'habilitada', 'referencia_credencial', 'creacion', 'actualizacion')
+            ->selectRaw('credencial_cifrada IS NOT NULL AS credencial_guardada');
         if ($bloquear) {
             $consulta->lockForUpdate();
         }
@@ -85,17 +86,27 @@ class FuentesService
         return mb_strlen($datos['descripcion']) > 400 ? 'La descripción admite hasta 400 caracteres.' : '';
     }
 
-    public function guardar(Usuario $usuario, array $datos, ?int $id): int
+    public function guardar(Usuario $usuario, array $datos, ?int $id, #[\SensitiveParameter] ?string $claveConexion = null,
+        bool $retirarCredencial = false): int
     {
-        return DB::transaction(function () use ($usuario, $datos, $id) {
+        return DB::transaction(function () use ($usuario, $datos, $id, $claveConexion, $retirarCredencial) {
             $fuente = $id === null ? new FuenteDatos(['empresa_id' => $usuario->empresa_id])
                 : FuenteDatos::query()->where('empresa_id', $usuario->empresa_id)->lockForUpdate()->findOrFail($id);
             if ($id !== null) {
                 foreach (['motor' => 'motor', 'host' => 'servidor', 'puerto' => 'puerto', 'nombre_bd' => 'base', 'usuario_db' => 'usuario'] as $campo => $entrada) {
                     if ((string) $fuente->{$campo} !== (string) $datos[$entrada]) {
                         $fuente->referencia_credencial = null;
+                        $fuente->credencial_cifrada = null;
+                        break;
                     }
                 }
+            }
+            if ($retirarCredencial) {
+                $fuente->credencial_cifrada = null;
+                $fuente->referencia_credencial = null;
+            } elseif ($claveConexion !== null) {
+                $fuente->credencial_cifrada = $claveConexion;
+                $fuente->referencia_credencial = null;
             }
             $fuente->fill(['nombre_conexion' => $datos['nombre'], 'motor' => $datos['motor'],
                 'host' => $datos['servidor'], 'puerto' => (int) $datos['puerto'], 'nombre_bd' => $datos['base'],

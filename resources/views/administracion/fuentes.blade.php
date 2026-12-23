@@ -59,7 +59,7 @@
         @elseif($v['pantalla'] === 'formulario')
             <section class="tarjeta formulario-administracion">
                 <h2>Configuración de la fuente</h2>
-                <p>Guardar registra la configuración. No comprueba ni abre una conexión con la base empresarial.</p>
+                <p>Registra el acceso de lectura a una base empresarial. Después de guardar, podrás comprobar la conexión.</p>
                 @if($v['error'] !== '')<p class="mensaje error" role="alert">{{ $v['error'] }}</p>@endif
                 <form method="post" action="configurar-fuente.php{!! $v['id'] === null ? '' : '?id=' . $v['id'] !!}">
                     @csrf
@@ -79,10 +79,25 @@
                         <div class="campo"><label for="puerto">Puerto</label>
                             <input id="puerto" name="puerto" type="number" min="1" max="65535" step="1" required value="{{ (string) $v['datos']['puerto'] }}"></div>
                     </div>
+                    <div class="campo">
+                        <label for="clave-conexion">Contraseña del usuario de conexión</label>
+                        <input id="clave-conexion" name="clave_conexion" type="password" maxlength="1024" autocomplete="new-password">
+                        <small class="texto-secundario">
+                            @if($v['datos']['credencial_guardada'] || $v['datos']['referencia_credencial'])
+                                Deja el campo vacío para conservar las credenciales actuales.
+                            @else
+                                Se almacenará cifrada. Utiliza una cuenta de base de datos con permisos de lectura.
+                            @endif
+                        </small>
+                    </div>
+                    <p><label><input type="checkbox" name="sin_clave" value="1"> La cuenta de conexión tiene una contraseña vacía</label></p>
+                    @if($v['datos']['credencial_guardada'] || $v['datos']['referencia_credencial'])
+                        <p><label><input type="checkbox" name="retirar_credencial" value="1"> Retirar la credencial de conexión actual</label></p>
+                    @endif
                     <div class="campo"><label for="descripcion">Descripción (opcional)</label>
                         <textarea id="descripcion" name="descripcion" maxlength="400">{{ $v['datos']['descripcion'] ?? '' }}</textarea></div>
                     <p><label><input type="checkbox" name="habilitada" value="1"{!! $v['datos']['habilitada'] ? ' checked' : '' !!}> Habilitar fuente en el catálogo</label></p>
-                    <p class="texto-secundario">Los cambios de conexión requieren revisar en el servidor las credenciales y el esquema registrado.</p>
+                    <p class="texto-secundario">Al modificar el servidor, puerto, base, motor o usuario, debes registrar sus credenciales de nuevo y revisar el esquema.</p>
                     <div class="acciones"><button class="boton" type="submit">Guardar fuente</button><a href="fuentes.php">Cancelar</a></div>
                 </form>
             </section>
@@ -98,10 +113,34 @@ $fuente = $v['datos'];
                         <dt>{!! $etiqueta !!}</dt><dd>{{ (string) $fuente[$campo] }}</dd>
                     @endforeach
                     <dt>Estado</dt><dd>{!! $fuente['habilitada'] ? 'Habilitada' : 'Deshabilitada' !!}</dd>
+                    <dt>Credencial de conexión</dt>
+                    <dd>
+                        @if($v['credencial_disponible'])
+                            Configurada
+                        @elseif($fuente['credencial_guardada'])
+                            Guardada
+                        @elseif($fuente['referencia_credencial'])
+                            Configuración del servidor pendiente de comprobar
+                        @else
+                            Sin configurar
+                        @endif
+                    </dd>
                     <dt>Descripción</dt><dd>{{ $fuente['descripcion'] ?: 'Sin descripción.' }}</dd>
                 </dl>
-                <a class="boton" href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Editar fuente</a>
-                <p class="texto-secundario">Los datos están guardados. No se ha comprobado la conexión con la base empresarial.</p>
+                @if($v['conexion_prueba'])
+                    <p class="mensaje {{ $v['conexion_prueba']['ok'] ? '' : 'error' }}" role="{{ $v['conexion_prueba']['ok'] ? 'status' : 'alert' }}">{{ $v['conexion_prueba']['mensaje'] }}</p>
+                @endif
+                <div class="acciones">
+                    <a class="boton" href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Editar fuente</a>
+                    @if($fuente['habilitada'])
+                        <form action="{{ route('administracion.fuentes.probar') }}" method="post">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $fuente['id'] }}">
+                            <button class="boton boton-secundario" type="submit">Probar conexión</button>
+                        </form>
+                    @endif
+                </div>
+                <p class="texto-secundario">La comprobación abre una conexión de solo lectura y verifica que el servidor responde.</p>
             </section>
             <section class="tarjeta espacio-superior">
                 <h2>Tablas registradas del esquema</h2>

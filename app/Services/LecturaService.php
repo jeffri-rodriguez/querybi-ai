@@ -6,16 +6,13 @@ use App\Models\Usuario;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use PDO;
 use PDOException;
-use Throwable;
 
 class LecturaService
 {
     public const MAX_FILAS = 100;
-    private const REFERENCIA = 'tienda_demo';
-
-    public function __construct(private FuentesService $fuentes, private EsquemaService $esquemas, private ConsultasService $consultas) {}
+    public function __construct(private FuentesService $fuentes, private EsquemaService $esquemas,
+        private ConsultasService $consultas, private ConexionFuenteService $conexion) {}
 
     private function planes(): array
     {
@@ -73,69 +70,16 @@ class LecturaService
         return $planes;
     }
 
-    private function configuracion(?array $fuente): ?array
-    {
-        if (!$fuente || !$fuente['habilitada'] || $fuente['referencia_credencial'] !== self::REFERENCIA) {
-            return null;
-        }
-        $config = config('querybi.lectura');
-        if (!is_string($config['clave'] ?? null) || $config['clave'] === ''
-            || !is_int($config['puerto'] ?? null) || $config['puerto'] < 1 || $config['puerto'] > 65535) {
-            return null;
-        }
-        foreach (['host' => 'servidor', 'base' => 'base'] as $dato => $campo) {
-            if (!is_string($config[$dato] ?? null) || $config[$dato] === '' || $config[$dato] !== $fuente[$campo]) {
-                return null;
-            }
-        }
-        $usuario = $config['usuario'] ?? null;
-        if (!is_string($usuario) || $usuario === ''
-            || !in_array($fuente['usuario'], [$usuario, $config['usuario_registrado'] ?? $usuario], true)
-            || $config['puerto'] !== (int) $fuente['puerto']
-            || !preg_match('/\A[a-zA-Z0-9_.:\[\]-]{1,255}\z/', $config['host'])
-            || !preg_match('/\A[a-zA-Z0-9_]{1,64}\z/', $config['base'])) {
-            return null;
-        }
-        return $config;
-    }
-
-    private function filas(array $config, string $sql): array
-    {
-        $dsn = 'mysql:host=' . $config['host'] . ';port=' . $config['puerto']
-            . ';dbname=' . $config['base'] . ';charset=utf8mb4';
-        $lector = new PDO($dsn, $config['usuario'], $config['clave'], [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_EMULATE_PREPARES => false,
-            PDO::ATTR_TIMEOUT => 3,
-            PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
-            PDO::MYSQL_ATTR_LOCAL_INFILE => false
-        ]);
-        $version = (string) $lector->getAttribute(PDO::ATTR_SERVER_VERSION);
-        $lector->exec(stripos($version, 'MariaDB') !== false
-            ? 'SET SESSION max_statement_time = 2'
-            : 'SET SESSION max_execution_time = 2000');
-        $lector->exec('SET TRANSACTION READ ONLY');
-        $lector->beginTransaction();
-        try {
-            $filas = $lector->query($sql)->fetchAll(PDO::FETCH_NUM);
-            $lector->commit();
-            return $filas;
-        } catch (Throwable $error) {
-            if ($lector->inTransaction()) {
-                $lector->rollBack();
-            }
-            throw $error;
-        }
-    }
-
     public function preguntasDisponibles(): array
     {
         return array_intersect_key($this->consultas->ejemplos(), $this->planes());
     }
 
-    public function disponible(?array $fuente): bool
+    public function disponible(Usuario $usuario, ?array $fuente): bool
     {
-        return $this->configuracion($fuente) !== null;
+        return $fuente !== null && (int) $fuente['id'] === ConsultasService::FUENTE_EJEMPLOS
+            && $fuente['base'] === config('querybi.lectura.base')
+            && $this->conexion->disponible($usuario, (int) $fuente['id']);
     }
 
     private function normalizarPregunta(string $texto): string
@@ -204,15 +148,15 @@ class LecturaService
         }
         return DB::transaction(function () use ($usuario, $plan, $ejemplo, $pregunta): ?int {
             $fuente = $this->fuentes->buscar($usuario, ConsultasService::FUENTE_EJEMPLOS, true);
-            $config = $this->configuracion($fuente);
+            $disponible = $this->disponible($usuario, $fuente);
             $preguntaPropia = $pregunta !== null;
-            if ($config === null && !$preguntaPropia) {
+            if (!$disponible && !$preguntaPropia) {
                 throw new DomainException('La conexión de lectura de Tienda Demo no está habilitada.');
             }
             $inicio = hrtime(true);
             $filas = null;
             $sql = $plan['sql'];
-            if ($config === null) {
+            if (!$disponible) {
                 $ejecucion = ['mensaje' => 'Habilita la conexión de lectura de Tienda Demo antes de volver a enviar esta pregunta.'];
             } elseif (!$this->validar($usuario, $plan, ConsultasService::FUENTE_EJEMPLOS)) {
                 $ejecucion = [
@@ -222,15 +166,15 @@ class LecturaService
             } else {
                 $ejecucion = ['sql' => $sql, 'validacion' => 'Valida'];
                 try {
-                    $filas = $this->filas($config, $sql);
+                    $filas = $this->conexion->ejecutarLectura($usuario, ConsultasService::FUENTE_EJEMPLOS, $sql);
                     $ejecucion['estado'] = $filas ? 'Completada' : 'Sin resultados';
-                } catch (PDOException $error) {
+                } catch (PDOException | DomainException $error) {
                     Log::warning('No se pudo ejecutar la lectura de datos.', ['codigo' => $error->getCode()]);
                     $ejecucion['estado'] = 'Error';
                     $ejecucion['mensaje'] = 'No se pudo completar la lectura de Tienda Demo.';
                 }
             }
-            if ($config !== null) {
+            if ($disponible) {
                 $ejecucion['duracion'] = (int) round((hrtime(true) - $inicio) / 1000000);
             }
             $id = $this->consultas->guardar($usuario, ConsultasService::FUENTE_EJEMPLOS, $pregunta ?? $ejemplo['pregunta'], $ejemplo, $ejecucion, $preguntaPropia);

@@ -91,9 +91,10 @@ class Entorno:
         self.app = self.web / "querybi-ai"
         self.app.mkdir(parents=True)
         shutil.copy2(PROYECTO / "index.php", self.app / "index.php")
+        shutil.copy2(PROYECTO / "artisan", self.app / "artisan")
         verificar((PROYECTO / "vendor" / "autoload.php").is_file(),
                   "Ejecuta composer install antes de las pruebas.")
-        for nombre in ("app", "bootstrap", "config", "public", "resources", "routes", "vendor"):
+        for nombre in ("app", "bootstrap", "config", "database", "public", "resources", "routes", "vendor"):
             shutil.copytree(PROYECTO / nombre, self.app / nombre,
                             ignore=shutil.ignore_patterns("packages.php", "services.php") if nombre == "bootstrap" else None)
         for nombre in ("app/private", "app/public", "framework/cache/data", "framework/sessions",
@@ -142,6 +143,7 @@ class Entorno:
             dll = php.parent / "ext" / "php_pdo_mysql.dll"
             verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
             php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
+        self.php_cli = php_cli
         clave_app = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
         (self.app / ".env").write_text(
             f'APP_NAME="QueryBI AI"\nAPP_ENV=testing\nAPP_KEY=base64:{clave_app}\nAPP_DEBUG=false\n'
@@ -163,6 +165,7 @@ class Entorno:
 
     def configurar_lector(self):
         clave = "Lector-Prueba-" + secrets.token_hex(16)
+        self.clave_lector = clave
         lineas = ARCHIVO_SQL.read_text(encoding="utf-8").splitlines()
         sentencias = [linea[3:] for linea in lineas if linea.startswith(("-- CREATE USER ", "-- GRANT SELECT "))]
         verificar(len(sentencias) == 5, "El SQL debe incluir la creación del lector y los cuatro permisos.")
@@ -265,6 +268,17 @@ def probar(entorno, opciones, casos):
             "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
         ) == "NO", "La columna ruc permite valores vacíos en el esquema.")
+        verificar(entorno.sql(
+            "SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
+            "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
+        ) == "text", "El instalador no creó la columna de credencial cifrada.")
+        # Simular el esquema anterior para comprobar también la migración de Laravel.
+        entorno.sql("ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada;")
+        comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
+        verificar(entorno.sql(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
+            "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
+        ) == "1", "La migración de Laravel no agregó la credencial cifrada.")
         entorno.configurar_lector()
         return f"17 tablas, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
@@ -351,6 +365,73 @@ def probar(entorno, opciones, casos):
     caso("ORG-01", "Gestión de empresas, usuarios y fuentes de datos",
          "Crear empresa y cuentas; editar y deshabilitar la fuente con su administrador",
          "Validar el RUC y mantener los registros aislados entre empresas.", empresa_fuente)
+
+    def conexion_fuente():
+        configurar = ADM + "configurar-fuente.php"
+        probar = ADM + "probar-fuente.php"
+        demo = ADM + "detalle-fuente.php?id=1"
+        admin.enviar(probar, {"id": 1}, formulario=demo)
+        admin.pedir(demo, contiene="Conexión de lectura comprobada correctamente.")
+
+        datos = {**fuente_creada["datos"], "nombre": "Fuente conectada de prueba", "habilitada": "1"}
+        clave = entorno.clave_lector
+        id_fuente = id_redireccion(otra_empresa.enviar(configurar, {**datos, "clave_conexion": clave}), "id")
+        detalle = ADM + f"detalle-fuente.php?id={id_fuente}"
+        editar = configurar + f"?id={id_fuente}"
+
+        otra_empresa.pedir(detalle, contiene="Configurada", excluye=clave)
+        otra_empresa.pedir(editar, excluye=clave)
+        verificar(entorno.sql(
+            "SELECT credencial_cifrada IS NOT NULL AND BINARY credencial_cifrada <> "
+            f"'{clave}' AND referencia_credencial IS NULL FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};"
+        ) == "1", "La contraseña no quedó cifrada y asociada con su fuente.")
+        huella = entorno.sql(f"SELECT SHA2(credencial_cifrada,256) FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};")
+
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="Conexión de lectura comprobada correctamente.", excluye=clave)
+        admin.enviar(probar, {"id": id_fuente}, 404, formulario=demo)
+        usuario.enviar(probar, {"id": id_fuente}, 403, formulario=APP + "panel.php")
+        otra_empresa.enviar(probar, {"id": id_fuente}, 419, token="incorrecto")
+
+        otra_empresa.enviar(editar, {**datos, "descripcion": "Descripción editada"})
+        verificar(entorno.sql(f"SELECT SHA2(credencial_cifrada,256) FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};") == huella,
+                  "La edición descriptiva alteró la credencial existente.")
+        otra_empresa.enviar(editar, {**datos, "clave_conexion": "clave-equivocada"})
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="No se pudo conectar.", excluye="clave-equivocada")
+
+        otra_empresa.enviar(editar, {**datos, "base": "otra_base"})
+        verificar(entorno.sql(f"SELECT credencial_cifrada IS NULL FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};") == "1",
+                  "Cambiar la base conservó la contraseña de la conexión anterior.")
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="Configura una credencial de conexión válida")
+
+        otra_empresa.enviar(editar, {**datos, "clave_conexion": clave})
+        sin_habilitar = {k: v for k, v in datos.items() if k != "habilitada"}
+        otra_empresa.enviar(editar, sin_habilitar)
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="Configura una credencial de conexión válida")
+        otra_empresa.enviar(editar, datos)
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="Conexión de lectura comprobada correctamente.")
+
+        otra_empresa.enviar(editar, {**datos, "retirar_credencial": "1"})
+        verificar(entorno.sql(f"SELECT credencial_cifrada IS NULL FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};") == "1",
+                  "Retirar la credencial no limpió su valor.")
+        otra_empresa.pedir(detalle, contiene="Sin configurar")
+        entorno.sql("CREATE USER 'lector_sin_clave'@'localhost' IDENTIFIED BY ''; "
+                    "GRANT SELECT (id) ON rkhklybi_QueryBI_TiendaDemo.ventas TO 'lector_sin_clave'@'localhost';")
+        otra_empresa.enviar(editar, {**datos, "usuario": "lector_sin_clave", "sin_clave": "1"})
+        otra_empresa.enviar(probar, {"id": id_fuente}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="Conexión de lectura comprobada correctamente.")
+        verificar(entorno.sql(f"SELECT credencial_cifrada IS NOT NULL FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};") == "1",
+                  "Una contraseña vacía debe distinguirse de una ausencia de credencial.")
+        fuente_creada["id_conectada"] = id_fuente
+        return "Credenciales cifradas, conexión válida, errores controlados, revocación, contraseña vacía y separación por empresa verificados."
+
+    caso("FUE-01", "Conexión real y custodia de credenciales de fuentes",
+         "Registrar, probar, editar y retirar credenciales de una fuente autorizada",
+         "Conexión demostrada, secreto cifrado y errores controlados.", conexion_fuente)
 
     def catalogo_esquema():
         id_fuente = fuente_creada["id"]
@@ -595,12 +676,20 @@ def probar(entorno, opciones, casos):
     def reimportar():
         consulta_id = consulta_creada["id"]
         anterior = entorno.sql(f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};")
+        id_fuente = fuente_creada["id_conectada"]
+        huella = entorno.sql(f"SELECT SHA2(credencial_cifrada,256) FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};")
+        # La reimportación no debe reactivar una referencia que el administrador retiró.
+        entorno.sql("UPDATE rkhklybi_QueryBI.fuentes_datos SET referencia_credencial=NULL, puerto=3306 WHERE id=1;")
         entorno.sql(ARCHIVO_SQL.read_bytes())
         verificar(entorno.sql(
             f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};"
         ) == anterior, "La reimportación alteró la pregunta guardada.")
         verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "Se duplicaron las ventas de prueba.")
-        return "La pregunta guardada permanece y Tienda Demo conserva sus 12 ventas."
+        verificar(entorno.sql(f"SELECT SHA2(credencial_cifrada,256) FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_fuente};") == huella,
+                  "La reimportación alteró la credencial cifrada.")
+        verificar(entorno.sql("SELECT referencia_credencial IS NULL FROM rkhklybi_QueryBI.fuentes_datos WHERE id=1;") == "1",
+                  "La reimportación reactivó una referencia que se había retirado.")
+        return "La pregunta y la credencial guardadas permanecen, y Tienda Demo conserva sus 12 ventas."
 
     caso("BD-02", "Actualización de la base sin pérdida ni duplicación de datos",
          "Reimportar el SQL con consultas registradas",

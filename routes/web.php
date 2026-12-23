@@ -35,6 +35,7 @@ Route::prefix('presentacion')->group(function () {
         Route::get('fuentes.php', [FuentesController::class, 'lista'])->name('fuentes');
         Route::get('detalle-fuente.php', [FuentesController::class, 'detalle'])->name('fuentes.detalle');
         Route::match(['get', 'post'], 'configurar-fuente.php', [FuentesController::class, 'formulario'])->name('fuentes.formulario');
+        Route::post('probar-fuente.php', [FuentesController::class, 'probar'])->name('fuentes.probar');
         Route::match(['get', 'post'], 'esquema.php', [EsquemaController::class, 'index'])->name('esquema');
         Route::match(['get', 'post'], 'catalogo-esquema.php', [CatalogoController::class, 'index'])->name('catalogo');
         Route::match(['get', 'post'], 'usuarios.php', [GestionController::class, 'usuarios'])->name('usuarios');

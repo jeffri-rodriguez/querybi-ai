@@ -14,8 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'rol' => \App\Http\Middleware\VerificarRol::class,
         ]);
-        $middleware->trimStrings(except: ['clave', 'password']);
+        $middleware->trimStrings(except: ['clave', 'password', 'clave_conexion']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->dontFlash(['clave', 'clave_conexion']);
     })->create();

@@ -15,11 +15,11 @@ class FuenteDatos extends Model
 
     protected $fillable = ['empresa_id', 'nombre_conexion', 'motor', 'host', 'puerto', 'nombre_bd', 'usuario_db', 'referencia_credencial', 'descripcion', 'habilitada'];
 
-    protected $hidden = ['referencia_credencial'];
+    protected $hidden = ['referencia_credencial', 'credencial_cifrada'];
 
     protected function casts(): array
     {
-        return ['habilitada' => 'boolean', 'puerto' => 'integer'];
+        return ['habilitada' => 'boolean', 'puerto' => 'integer', 'credencial_cifrada' => 'encrypted'];
     }
 
     public function empresa(): BelongsTo

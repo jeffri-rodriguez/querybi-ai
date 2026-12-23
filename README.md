@@ -25,7 +25,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
-| Fuentes de datos | Registro, listado, filtros, detalle, edición y estado persistentes en MariaDB, por empresa |
+| Fuentes de datos | Registro, edición, credenciales cifradas y prueba de conexión por empresa |
 | Esquema | Registro y edición de tablas, campos y relaciones, con permisos por fuente |
 | Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
@@ -33,7 +33,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Mi perfil | Datos de sesión y preferencias locales de presentación |
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
-| Conexión efectiva a fuentes empresariales | Tienda Demo con una cuenta lectora configurada en el servidor |
+| Conexión efectiva a fuentes empresariales | Conexión a fuentes MySQL/MariaDB autorizadas; consultas predefinidas de Tienda Demo |
 | Generación de SQL con IA | Pospuesta |
 | Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
@@ -230,7 +230,7 @@ Editar `.env` con los datos de MySQL o MariaDB de la instalación:
 
 ```dotenv
 APP_NAME="QueryBI AI"
-APP_URL=http://localhost/querybi-ai
+APP_URL=http://127.0.0.1:8000
 APP_ENV=local
 APP_DEBUG=false
 DB_CONNECTION=mysql
@@ -245,26 +245,27 @@ CACHE_STORE=file
 
 Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-La instalación y actualización del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Las tablas se representan con modelos Eloquent.
+La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. La migración de fuentes añade la columna nullable `credencial_cifrada` si todavía falta.
 
-### 6.5. Ejecutar con Apache de XAMPP o Artisan
+Conservar el valor de `APP_KEY` de la instalación. Laravel lo utiliza para cifrar y recuperar las credenciales de fuentes.
+
+### 6.5. Ejecutar Laravel con Artisan
 
 1. Colocar el repositorio en `C:/xampp/htdocs/querybi-ai/`.
 2. Configurar `.env` e instalar las dependencias, según la sección 6.4.
-3. Iniciar **Apache** y **MySQL** desde XAMPP. Apache debe permitir `mod_rewrite` y los archivos `.htaccess`.
-4. Abrir `http://localhost/querybi-ai/`.
-
-También se puede ejecutar con Artisan desde la raíz:
+3. Iniciar **MySQL** desde XAMPP. Este servicio ejecuta MariaDB y permite acceder a las bases de datos.
+4. Desde la raíz del proyecto, ejecutar:
 
 ```powershell
+php artisan migrate
 php artisan serve
 ```
 
-Abrir `http://127.0.0.1:8000/`. La instalación de MariaDB o MySQL debe estar disponible en ambos casos. La raíz web recomendada para un servidor de producción es `public/`. El `index.php` de la raíz del repositorio es un adaptador para XAMPP que delega en el punto de entrada de Laravel.
+Abrir `http://127.0.0.1:8000/`. El servidor de Laravel atiende las solicitudes HTTP y MariaDB proporciona la persistencia. Como alternativa, la aplicación se puede alojar con Apache de XAMPP en `http://localhost/querybi-ai/`, habilitando `mod_rewrite` y las reglas de `.htaccess`. La raíz web recomendada para un servidor de producción es `public/`.
 
 ### 6.6. Consideraciones de ejecución
 
-- Ejecutar el proyecto completo desde su raíz, conservando las tres carpetas principales.
+- Ejecutar los comandos Artisan desde la raíz del proyecto Laravel.
 - Abrir la aplicación mediante HTTP en el servidor PHP; `file://` no ejecuta PHP.
 - Live Server por sí solo no procesa el login ni las páginas protegidas.
 - Mantener el mismo host y puerto durante las pruebas: `localStorage` depende del origen utilizado.
@@ -424,11 +425,11 @@ fuentes de su empresa. Estas operaciones guardan y leen datos de MariaDB.
 - El detalle muestra también el resumen de tablas y campos registrados en el esquema.
 - El catálogo funciona sin JavaScript. JavaScript se mantiene para la navegación y otros módulos.
 
-Guardar configura una fuente; no comprueba la conexión con la base empresarial,
-no ejecuta SQL y no descubre automáticamente su esquema. La habilitación es
-un estado del catálogo, no una prueba de conectividad.
+El administrador puede proporcionar una contraseña de conexión para cada fuente. Laravel la cifra antes de almacenarla y la excluye de la interfaz. También se puede registrar una cuenta con contraseña vacía mediante la opción explícita del formulario, sustituir la credencial o retirarla. Cambiar el servidor, puerto, base, motor o usuario requiere registrar nuevamente la credencial.
 
-El formulario de fuentes registra la configuración del catálogo. La contraseña de lectura y la referencia se habilitan según el procedimiento de la sección 6.7. El esquema registrado se revisa por separado.
+Desde el detalle de una fuente habilitada, pulsar **Probar conexión**. La aplicación abre la conexión con el usuario configurado, inicia una transacción de solo lectura y ejecuta `SELECT 1`. Si el servidor responde, muestra la confirmación. Los errores se presentan sin publicar las credenciales.
+
+El esquema y sus permisos se configuran por separado. Las preguntas libres de las fuentes empresariales aún requieren la integración de IA para generar y validar SQL.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
@@ -615,7 +616,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 
 La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-Para completar el producto final del curso quedan la conexión generalizada a fuentes autorizadas, la integración auténtica con IA para generar SQL, la validación segura de esas consultas, la evaluación experimental de los enfoques de generación y la documentación final. Las preguntas compatibles con Tienda Demo continúan utilizando el catálogo predefinido hasta completar esa integración.
+Para completar el producto final del curso quedan la integración auténtica con IA para generar SQL, la validación segura y la ejecución de las consultas generadas en las fuentes autorizadas, la evaluación experimental y la documentación final. Las preguntas compatibles con Tienda Demo continúan utilizando el catálogo predefinido hasta completar esa integración.
 
 ## 12. Trabajo con Git y GitHub
 
