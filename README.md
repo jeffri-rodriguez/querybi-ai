@@ -4,7 +4,7 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva el prototipo del primer hito y desarrolla la actualización para el segundo. La aplicación utiliza una arquitectura cliente-servidor de tres capas con HTML, CSS, JavaScript y PHP. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso. La autenticación, las restricciones de acceso por rol, la gestión de fuentes, empresas y cuentas, y el historial están implementados en el servidor.
+El repositorio conserva los avances previos e inicia la migración a Laravel 12 del tercer hito. La aplicación utiliza una arquitectura cliente-servidor de tres capas con HTML, CSS, JavaScript y PHP. El sitio público se procesa con rutas, un controlador y vistas Blade de Laravel. Los módulos protegidos mantienen sus flujos PHP durante la migración gradual. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso.
 
 La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
 
@@ -12,7 +12,7 @@ La web pública presenta la experiencia del producto completo, con una identidad
 
 | Componente | Estado técnico actual |
 |---|---|
-| Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros y Ayuda renovados |
+| Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros, Ayuda e información de recuperación servidos por Laravel y Blade |
 | Navegación pública | Enlaces, menú móvil y accesos al login |
 | Ejemplo público de Inicio | Tres ejemplos ilustrativos: ventas, productos y ciudades; resultados y SQL preparados |
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
@@ -41,7 +41,7 @@ El rediseño público no cambia las funciones de los paneles ni añade por sí m
 
 ## 2. Arquitectura cliente-servidor de tres capas
 
-El navegador envía solicitudes HTTP a Apache, que ejecuta las páginas PHP. En el servidor, la presentación llama a la lógica de negocio y esta utiliza la capa de acceso a datos. PDO comunica esa última capa con MySQL o MariaDB.
+El navegador envía solicitudes HTTP a Apache. Las páginas públicas utilizan el controlador `PublicoController` y vistas Blade de Laravel. En los módulos protegidos, la presentación llama a la lógica de negocio y esta utiliza la capa de acceso a datos. PDO comunica esa última capa con MySQL o MariaDB.
 
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
@@ -117,10 +117,12 @@ Las páginas públicas también están disponibles sin sesión. El rol de la cue
 ```text
 querybi-ai/
 ├── index.php                    # Entrada de la aplicación
-├── presentacion/               # Interfaz y solicitudes HTTP
-│   ├── index.html
-│   ├── paginas/                # Sitio público
-│   ├── assets/                 # CSS, JavaScript e imágenes
+├── app/                        # Controladores y modelos Eloquent
+├── resources/views/publico/    # Vistas Blade de la web pública
+├── routes/web.php              # Rutas Laravel
+├── public/presentacion/assets/ # CSS, JavaScript e imágenes
+├── config/                     # Configuración Laravel
+├── presentacion/               # Módulos PHP durante la migración
 │   ├── acceso/                 # Ingreso y cierre de sesión
 │   ├── aplicacion/             # Consultas, historial, reportes y perfil
 │   ├── administracion/         # Fuentes, esquema y usuarios
@@ -250,7 +252,7 @@ Las credenciales asignadas por el profesor se conservan en la copia configurada 
 
 ### 6.5. Ejecutar con Apache de XAMPP
 
-1. Colocar `index.php`, `presentacion/`, `logica-negocio/` y `acceso-datos/` en `C:/xampp/htdocs/querybi-ai/`.
+1. Colocar el repositorio en `C:/xampp/htdocs/querybi-ai/` y configurar Laravel con los pasos de la sección 6.8.
 2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `acceso-datos/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
 3. Abrir la raíz del proyecto.
 
@@ -258,7 +260,7 @@ Las credenciales asignadas por el profesor se conservan en la copia configurada 
 http://localhost/querybi-ai/
 ```
 
-El `index.php` de la raíz redirige a `presentacion/index.html`.
+El `index.php` de la raíz delega en Laravel, que redirige hacia la ruta `presentacion/index.html`. Apache debe tener habilitado `mod_rewrite` y permitir las reglas del `.htaccess` de la raíz.
 
 Para acceder directamente al ingreso:
 
@@ -323,7 +325,7 @@ php artisan route:list
 
 Configurar `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD` en `.env` con los datos reales de la plataforma. La base la sigue instalando `scriptBD_compatible.sql`, por lo que no es necesario generar las tablas de ejemplo de Laravel. Los modelos `Empresa`, `Usuario` y `FuenteDatos` utilizan los nombres y claves de las tablas existentes.
 
-Para verificar el arranque del framework, ejecutar `php artisan serve` y abrir `http://127.0.0.1:8000/up`. El directorio de publicación de Laravel es `public/`. El archivo `.env` debe conservarse fuera de Git.
+Para verificar el arranque y las páginas públicas de Laravel, ejecutar `php artisan serve` y abrir `http://127.0.0.1:8000/`. El directorio de publicación de Laravel es `public/`. Durante la migración, utilizar Apache de XAMPP para recorrer también los módulos protegidos que aún se ejecutan en `presentacion/`. El archivo `.env` debe conservarse fuera de Git.
 
 ## 7. Cuentas de prueba
 
@@ -547,7 +549,7 @@ No modifica las cuentas ni las fuentes de MariaDB, ni elimina los datos locales 
 
 ### Pruebas ejecutables en Windows
 
-Desde la raíz del repositorio, ejecutar en PowerShell con Python 3.9 o posterior. El ejemplo usa los binarios de XAMPP. Para probar MySQL, indicar la carpeta `bin` de esa instalación.
+Desde la raíz del repositorio, instalar primero las dependencias con `composer install` y ejecutar en PowerShell con Python 3.9 o posterior. El ejemplo usa los binarios de XAMPP. Para probar MySQL, indicar la carpeta `bin` de esa instalación.
 
 ```powershell
 py -3 .\pruebas\verificar.py --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\mysql\bin' --resultado "$env:TEMP\querybi-resultados.json"
@@ -811,8 +813,8 @@ La instalación del curso usa MySQL en Laragon. Confirmar la versión del servic
 ### Transferencia de la aplicación
 
 1. Comprobar el funcionamiento local.
-2. Subir por FTP `index.php`, `presentacion/`, `logica-negocio/` y `acceso-datos/` a la carpeta web asignada, conservando la estructura, los nombres exactos y los archivos `.htaccess` de las carpetas internas. En actualizaciones, conservar los archivos `configuracion.local.php` y `lectura.local.php` del servidor y ubicarlos en `acceso-datos/`.
-3. Configurar en el destino `acceso-datos/configuracion.local.php` con los datos de `rkhklybi_QueryBI` y `acceso-datos/lectura.local.php` con los de `rkhklybi_QueryBI_TiendaDemo`. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+2. Subir por FTP `index.php`, `.htaccess`, `app/`, `bootstrap/`, `config/`, `public/`, `resources/`, `routes/`, `storage/`, `presentacion/`, `logica-negocio/` y `acceso-datos/`, junto con `artisan`, `composer.json` y `composer.lock`, conservando la estructura y los archivos `.htaccess`. Instalar las dependencias de Laravel en el destino mediante Composer. Si solo se dispone de FTP, transferir `vendor/` preparado con una versión compatible de PHP y habilitar escritura en `storage/` y `bootstrap/cache/`.
+3. Configurar en el destino `.env` y `acceso-datos/configuracion.local.php` con los datos de `rkhklybi_QueryBI`, y `acceso-datos/lectura.local.php` con los de `rkhklybi_QueryBI_TiendaDemo`. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
 4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
 
 ### Verificación en el destino
@@ -836,7 +838,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | El login muestra servicio no disponible | Servicio MySQL o MariaDB iniciado, extensión `pdo_mysql`, credenciales y nombre de base en la configuración |
 | La raíz no abre correctamente en XAMPP | Apache iniciado en el panel de XAMPP, puerto HTTP correcto y `index.php` en `C:/xampp/htdocs/querybi-ai/` |
 | El navegador descarga PHP o muestra su código | El servidor utilizado no está procesando PHP |
-| CSS, JavaScript o imágenes no aparecen | Estructura `presentacion/assets/`, rutas relativas, nombres exactos y recarga forzada |
+| CSS, JavaScript o imágenes no aparecen | Archivos en `public/presentacion/assets/`, reglas de reescritura, rutas relativas y recarga forzada |
 | Cambios de diseño no se reflejan | Caché del navegador; recargar con Ctrl + F5 |
 | El SQL informa que el RUC debe tener 11 dígitos | Revisar y corregir los RUC pendientes con la consulta de la sección 6.2 |
 | Una fuente nueva tiene el esquema vacío | Abrir Esquema y permisos y registrar sus tablas, campos y relaciones |

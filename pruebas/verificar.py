@@ -7,6 +7,7 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 from pathlib import Path
+import base64
 import csv
 import io
 import json
@@ -95,6 +96,14 @@ class Entorno:
                 ignore=shutil.ignore_patterns("configuracion.local.php", "lectura.local.php"),
             )
         shutil.copy2(PROYECTO / "index.php", self.app / "index.php")
+        verificar((PROYECTO / "vendor" / "autoload.php").is_file(),
+                  "Ejecuta composer install antes de las pruebas.")
+        for nombre in ("app", "bootstrap", "config", "public", "resources", "routes", "vendor"):
+            shutil.copytree(PROYECTO / nombre, self.app / nombre,
+                            ignore=shutil.ignore_patterns("packages.php", "services.php") if nombre == "bootstrap" else None)
+        for nombre in ("app/private", "app/public", "framework/cache/data", "framework/sessions",
+                       "framework/testing", "framework/views", "logs"):
+            (self.app / "storage" / nombre).mkdir(parents=True, exist_ok=True)
 
         mysql_bin = opciones.mysql_bin.resolve(strict=True)
         mysqld = mysql_bin / "mysqld.exe"
@@ -139,10 +148,17 @@ class Entorno:
             verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
             php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
         self.escribir_configuracion("configuracion.local.php", "nombre", "rkhklybi_QueryBI", "root", "")
+        clave_app = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        (self.app / ".env").write_text(
+            f'APP_NAME="QueryBI AI"\nAPP_ENV=testing\nAPP_KEY=base64:{clave_app}\nAPP_DEBUG=false\n'
+            f'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT={self.puerto_db}\n'
+            'DB_DATABASE=rkhklybi_QueryBI\nDB_USERNAME=root\nDB_PASSWORD=\n'
+            'SESSION_DRIVER=file\nCACHE_STORE=file\nAPP_LOCALE=es\n', encoding="utf-8",
+        )
         puerto = puerto_libre()
         verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
         iniciar([*php_cli, "-d", f"session.save_path={self.sesiones}", "-d", "display_errors=0",
-                 "-S", f"127.0.0.1:{puerto}", "-t", str(self.web)],
+                 "-S", f"127.0.0.1:{puerto}", "-t", str(self.web), str(PROYECTO / "pruebas" / "router.php")],
                 self.app, carpeta / "php.log", puerto, recursos)
         self.url = f"http://127.0.0.1:{puerto}{PREFIJO_WEB}"
 
@@ -268,13 +284,14 @@ def probar(entorno, opciones, casos):
 
     def acceso():
         _, cabeceras, _ = visitante.pedir("", 302)
-        verificar(cabeceras.get("Location") == "presentacion/index.html", "La raíz no abre la portada.")
+        verificar(urlsplit(cabeceras.get("Location")).path == PREFIJO_WEB + "presentacion/index.html", "La raíz no abre la portada de Laravel.")
         visitante.pedir("presentacion/index.html", contiene='href="acceso/login.php"')
         for pagina in ("producto", "como-funciona", "nosotros", "ayuda", "recuperar-contrasena"):
             visitante.pedir(f"presentacion/paginas/{pagina}.html", contiene='href="../acceso/login.php"')
         visitante.pedir("presentacion/assets/css/estilos.css")
-        for ruta in ("scriptBD_compatible.sql", "README.md", "pruebas/verificar.py"):
-            visitante.pedir(ruta, 404)
+        for ruta in ("scriptBD_compatible.sql", "README.md", "pruebas/verificar.py", ".env",
+                     "vendor/autoload.php", "resources/views/publico/inicio.blade.php"):
+            visitante.pedir(ruta, 403)
         for interno in ("presentacion/compartido/sesion.php", "logica-negocio/consultas.php", "acceso-datos/base-datos.php",
                         "acceso-datos/configuracion.local.php", "acceso-datos/lectura.local.php"):
             visitante.pedir(interno, 403)

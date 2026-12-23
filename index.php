@@ -1,3 +1,3 @@
 <?php
-header('Location: presentacion/index.html', true, 302);
-exit;
+
+require __DIR__ . '/public/index.php';
