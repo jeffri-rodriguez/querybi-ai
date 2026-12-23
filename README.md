@@ -4,9 +4,9 @@ Proyecto académico del Grupo 04 para el curso de Aplicaciones Distribuidas I de
 
 QueryBI AI es una aplicación web orientada a consultar y analizar información empresarial mediante preguntas en lenguaje natural. Su propuesta comprende fuentes de datos autorizadas, configuración del esquema, generación de SQL mediante IA, validación en el servidor, visualizaciones, historial y reportes.
 
-El repositorio conserva los avances previos e inicia la migración a Laravel 12 del tercer hito. La aplicación utiliza una arquitectura cliente-servidor de tres capas con HTML, CSS, JavaScript y PHP. El sitio público se procesa con rutas, un controlador y vistas Blade de Laravel. Los módulos protegidos mantienen sus flujos PHP durante la migración gradual. La base de datos utiliza MariaDB en XAMPP para el desarrollo local y MySQL en el servidor del curso.
+El proyecto fue migrado a una nueva aplicación Laravel 12 creada con Composer para el tercer hito. Los controladores MVC atienden las rutas, los modelos Eloquent representan las entidades de la base de datos y las vistas Blade muestran la interfaz. Laravel gestiona la sesión, la autenticación, el control de acceso y la protección CSRF. MariaDB en XAMPP y MySQL en el servidor del curso conservan el esquema empresarial existente y sus datos.
 
-La web pública presenta la experiencia del producto completo, con una identidad de marca y textos orientados a empresas. Este README documenta el estado técnico real del avance: la generación de SQL mediante IA y la ejecución sobre bases empresariales todavía están pendientes.
+La interfaz pública y los módulos de administración y análisis mantienen las funcionalidades del avance anterior. La generación dinámica de SQL mediante un servicio de IA sigue pendiente.
 
 ## 1. Estado actual del proyecto
 
@@ -16,8 +16,8 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Navegación pública | Enlaces, menú móvil y accesos al login |
 | Ejemplo público de Inicio | Tres ejemplos ilustrativos: ventas, productos y ciudades; resultados y SQL preparados |
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
-| Inicio y cierre de sesión | Sesiones PHP con cuentas verificadas en MariaDB |
-| Restricción de acceso por rol | Validación en PHP; cuenta, rol y estado de la empresa revisados en cada solicitud protegida |
+| Inicio y cierre de sesión | Autenticación y sesiones de Laravel con cuentas verificadas en MariaDB |
+| Restricción de acceso por rol | Middleware de Laravel que verifica cuenta, rol y estado de la empresa en cada solicitud protegida |
 | Panel empresarial | Consultas, reportes y actividad del usuario desde la base de datos |
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
@@ -37,44 +37,43 @@ La web pública presenta la experiencia del producto completo, con una identidad
 | Generación de SQL con IA | Pospuesta |
 | Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
-El rediseño público no cambia las funciones de los paneles ni añade por sí mismo integración con IA. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
+La migración MVC conserva los módulos y los datos existentes. La integración de IA está pendiente. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
-## 2. Arquitectura cliente-servidor de tres capas
+## 2. Arquitectura MVC de Laravel
 
-El navegador envía solicitudes HTTP a Apache. Las páginas públicas utilizan el controlador `PublicoController` y vistas Blade de Laravel. En los módulos protegidos, la presentación llama a la lógica de negocio y esta utiliza la capa de acceso a datos. PDO comunica esa última capa con MySQL o MariaDB.
+El navegador envía solicitudes HTTP al punto de entrada `public/index.php`. Laravel aplica el middleware, resuelve la ruta y ejecuta el controlador correspondiente. El controlador utiliza los modelos y los servicios de la aplicación, y devuelve una vista Blade o una respuesta HTTP.
 
-| Capa | Carpeta | Responsabilidad |
+| Componente | Ubicación | Responsabilidad |
 |---|---|---|
-| Presentación | `presentacion/` | Páginas públicas, vistas PHP, formularios, navegación, estilos y JavaScript. Recibe las solicitudes HTTP y muestra los resultados. |
-| Lógica de negocio | `logica-negocio/` | Autenticación, validaciones, reglas de las empresas, permisos del esquema, selección de consultas de lectura y gestión de reportes. |
-| Acceso a datos | `acceso-datos/` | Conexiones PDO, consultas parametrizadas, transacciones y configuración de ambas bases. |
+| Rutas | `routes/web.php` | Asignar cada URL a su controlador y organizar el acceso por rol |
+| Controladores | `app/Http/Controllers/` | Recibir solicitudes, validar entradas y devolver vistas, redirecciones o descargas |
+| Modelos | `app/Models/` | Relacionar las entidades de MySQL/MariaDB mediante Eloquent |
+| Servicios | `app/Services/` | Implementar las reglas de gestión, permisos, consultas, lectura y reportes |
+| Vistas | `resources/views/` | Plantillas Blade y componentes compartidos de la interfaz |
+| Middleware | `app/Http/Middleware/VerificarRol.php` | Verificar la cuenta, la empresa y el rol en las rutas protegidas |
+| Configuración | `config/`, `.env` | Conexiones y ajustes del entorno |
 
-**Flujo de una consulta.** El navegador envía la pregunta desde Consultas. PHP comprueba la sesión y la fuente. La capa de negocio selecciona una consulta autorizada, la capa de datos la ejecuta y guarda sus filas, y la vista presenta el resultado y la opción de generar un reporte.
-
-En XAMPP, Apache, PHP y MariaDB pueden ejecutarse en el mismo equipo. Las tres capas describen las responsabilidades del código. La comprobación de roles se aplica también al abrir directamente una página protegida.
-
-Con `AllowOverride AuthConfig` o `AllowOverride All` en Apache, los archivos `.htaccess` de `logica-negocio/` y `acceso-datos/` bloquean las peticiones HTTP directas a esas carpetas. Las páginas acceden a esos archivos mediante PHP en el servidor.
+**Flujo de una consulta.** Laravel recibe la pregunta de una sesión autenticada. El servicio identifica un escenario compatible con Tienda Demo, verifica el esquema autorizado, ejecuta la consulta de lectura y conserva la pregunta, el SQL y el resultado en la base de la plataforma. Las demás preguntas quedan pendientes hasta integrar la generación con IA.
 
 ### Almacenamiento
 
 | Mecanismo | Uso actual |
 |---|---|
-| Sesión PHP | Identidad y contexto de la cuenta autenticada |
+| Sesión de Laravel | Identidad autenticada, mensajes temporales y protección CSRF |
 | Base de datos de la plataforma | Empresas, cuentas, fuentes, metadatos, permisos, consultas, resultados y reportes |
-| Archivo JSON de ejemplos | Preguntas, resultados y SQL preparados |
+| `resources/data/ejemplos.json` | Preguntas, resultados y SQL preparados |
 | `localStorage` | Preferencias de presentación por navegador |
+
+Los directorios internos se mantienen fuera del directorio público. Para una instalación en la raíz de `htdocs`, el `.htaccess` del proyecto bloquea el acceso HTTP a configuración, modelos y recursos privados, y dirige las solicitudes al punto de entrada Laravel.
 
 ## 3. Tecnologías
 
-- HTML5 para las páginas y la estructura de las interfaces.
-- CSS3 en archivos externos para la presentación.
-- JavaScript para las interacciones y el almacenamiento local.
-- PHP para las sesiones, las páginas protegidas y las operaciones del servidor.
-- PDO y `pdo_mysql` para acceder a MySQL y MariaDB.
-- MariaDB 10.4.32 en XAMPP y MySQL 8.4.13 en la verificación de compatibilidad.
-- Git y GitHub para el control de versiones y la integración del código.
-
-El segundo avance mantiene el backend en PHP con arquitectura cliente-servidor y se ejecuta sin dependencias de npm o Composer. La integración con IA se pospone.
+- PHP 8.2 y Laravel 12 (MVC, Eloquent ORM, Blade y middleware).
+- Composer para gestionar las dependencias con `composer.lock`.
+- HTML5, CSS3 y JavaScript en las interfaces.
+- MySQL o MariaDB para la base de datos de plataforma y Tienda Demo.
+- PDO para la conexión externa de solo lectura con Tienda Demo.
+- Git y GitHub para el control de versiones; Python para las pruebas de integración.
 
 ## 4. Roles y acceso
 
@@ -116,31 +115,33 @@ Las páginas públicas también están disponibles sin sesión. El rol de la cue
 
 ```text
 querybi-ai/
-├── index.php                    # Entrada de la aplicación
-├── app/                        # Controladores y modelos Eloquent
-├── resources/views/publico/    # Vistas Blade de la web pública
-├── routes/web.php              # Rutas Laravel
-├── public/presentacion/assets/ # CSS, JavaScript e imágenes
-├── config/                     # Configuración Laravel
-├── presentacion/               # Módulos PHP durante la migración
-│   ├── acceso/                 # Ingreso y cierre de sesión
-│   ├── aplicacion/             # Consultas, historial, reportes y perfil
-│   ├── administracion/         # Fuentes, esquema y usuarios
-│   ├── plataforma/             # Empresas y administradores
-│   └── compartido/             # Vistas, navegación y utilidades HTTP
-├── logica-negocio/              # Autenticación, reglas y flujos de la aplicación
-├── acceso-datos/                # Conexiones, SQL en PHP y datos de ejemplo
-│   ├── base-datos.php           # Conexión PDO y transacciones de la plataforma
-│   ├── configuracion.local.php # Ajustes de la plataforma
-│   ├── lectura.php             # Conexión y consultas de Tienda Demo
-│   └── ejemplos.json           # Datos de demostración
-├── scriptBD_compatible.sql      # Instalación y actualización de ambas bases
-├── pruebas/verificar.py         # Pruebas de integración
-├── prueba_conexion.php         # Diagnóstico local
+├── app/
+│   ├── Http/Controllers/        # Controladores MVC de cada módulo
+│   ├── Http/Middleware/         # Acceso por rol y cuenta activa
+│   ├── Models/                 # Entidades Eloquent y relaciones
+│   ├── Services/               # Reglas y operaciones de negocio
+│   └── Support/                # Datos de presentación compartidos
+├── bootstrap/                  # Arranque y configuración de middleware
+├── config/                     # Configuración de Laravel y Tienda Demo
+├── database/sql/                # Script de instalación y actualización
+├── public/
+│   ├── index.php               # Punto de entrada Laravel
+│   └── presentacion/assets/    # CSS, JavaScript e imágenes
+├── resources/
+│   ├── data/ejemplos.json      # Catálogo de demostración
+│   └── views/                  # Vistas Blade públicas, acceso, administración y análisis
+├── routes/web.php               # Rutas web con nombre y permisos
+├── storage/                    # Sesiones, caché, vistas compiladas y registros
+├── pruebas/                    # Verificación automatizada de integración
+├── .env.example                # Plantilla de configuración sin credenciales reales
+├── artisan                      # Consola de Laravel
+├── composer.json
+├── composer.lock
+├── index.php                    # Entrada compatible con XAMPP bajo htdocs
 └── README.md
 ```
 
-Los módulos de fuentes, esquema, gestión, consultas y reportes tienen sus reglas en `logica-negocio/` y sus operaciones de persistencia en `acceso-datos/`. El archivo `acceso-datos/lectura.local.php` se crea con los datos del entorno al habilitar Tienda Demo.
+Las URLs del avance anterior permanecen disponibles como rutas de Laravel para conservar la navegación y los enlaces guardados. Los archivos PHP de la antigua estructura se trasladaron a módulos MVC.
 
 ## 6. Instalación local con XAMPP
 
@@ -155,7 +156,7 @@ Los módulos de fuentes, esquema, gestión, consultas y reportes tienen sus regl
 
 1. Abrir el panel de XAMPP y pulsar **Start** en **Apache** y **MySQL**.
 2. Abrir `http://localhost/phpmyadmin/`. Si Apache usa otro puerto, añadirlo a la URL.
-3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Desmarcar la opción de importación parcial si aparece. Ejecutar el archivo completo en una sola sesión, con una cuenta de MySQL o MariaDB con permisos para crear y actualizar tablas en ambas bases. El script indica la base de cada tabla en sus sentencias. Si ya existe una instalación anterior, hacer primero una copia de seguridad.
+3. Desde la pantalla principal de phpMyAdmin, abrir **Importar** y seleccionar `database/sql/scriptBD_compatible.sql` desde el repositorio, en formato SQL y codificación UTF-8. Desmarcar la opción de importación parcial si aparece. Ejecutar el archivo completo en una sola sesión, con una cuenta de MySQL o MariaDB con permisos para crear y actualizar tablas en ambas bases. El script indica la base de cada tabla en sus sentencias. Si ya existe una instalación anterior, hacer primero una copia de seguridad.
 
 #### Instalación nueva
 
@@ -174,7 +175,7 @@ Si una instalación ya tiene datos bajo nombres de bases distintos, exportar amb
    WHERE ruc IS NULL OR ruc NOT REGEXP '^[0-9]{11}$';
    ```
 
-3. Importar el mismo `scriptBD_compatible.sql` en una sola sesión. La actualización asigna `00000000001` exclusivamente a la empresa ficticia precargada si todavía tiene el RUC vacío (`NULL`). Reservar ese valor para la demostración. Si la importación devuelve un error, corregir su causa antes de repetirla.
+3. Importar el mismo `database/sql/scriptBD_compatible.sql` en una sola sesión. La actualización asigna `00000000001` exclusivamente a la empresa ficticia precargada si todavía tiene el RUC vacío (`NULL`). Reservar ese valor para la demostración. Si la importación devuelve un error, corregir su causa antes de repetirla.
 4. Verificar que `ruc` indique `IS_NULLABLE = NO` y que aparezcan `tipo_dato`, `pregunta_usuario`, `sql_generado`, `fecha_consulta` y `ejemplo_clave`. Reimportar el mismo archivo actualiza una instalación previa del segundo avance y conserva su historial.
 
 ### 6.3. Qué contiene y cómo se utiliza cada base
@@ -213,62 +214,53 @@ Durante la importación, el script consulta `INFORMATION_SCHEMA` para registrar 
 
 El valor inicial `querybi_lector_demo` identifica la cuenta de lectura que puede crear el administrador de la base usando las sentencias al final del mismo SQL.
 
-### 6.4. Conexión de la plataforma
+### 6.4. Configuración de la plataforma
 
-Utilizar el archivo existente:
+Desde la raíz del repositorio, instalar las dependencias de Laravel 12:
 
-```text
-acceso-datos/configuracion.local.php
-```
-
-En una instalación nueva, copiar `acceso-datos/configuracion.example.php` a `acceso-datos/configuracion.local.php`. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor. La configuración local se excluye de Git.
-
-La estructura de configuración es la siguiente; sustituir los valores de usuario y contraseña por los de la instalación:
-
-```php
-<?php
-if (!defined('QBI_SERVIDOR')) {
-    http_response_code(403);
-    exit;
+```powershell
+composer install
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+    php artisan key:generate
 }
-
-return [
-    'host' => '127.0.0.1',
-    'puerto' => 3306,
-    'nombre' => 'rkhklybi_QueryBI',
-    'usuario' => 'USUARIO_DE_LA_BASE',
-    'clave' => 'CONTRASENA_DE_LA_BASE'
-];
 ```
 
-- `host`: servidor de la base de la plataforma, visto desde PHP.
-- `puerto`: entero, sin comillas, correspondiente al servicio MySQL o MariaDB.
-- `nombre`: base interna de QueryBI; localmente `rkhklybi_QueryBI`.
-- `usuario` y `clave`: credenciales del servidor de bases de datos, distintas de las cuentas web de demostración.
+Editar `.env` con los datos de MySQL o MariaDB de la instalación:
 
-`nombre` indica el esquema de la plataforma. La conexión comercial de Tienda Demo se configura por separado.
-
-Las credenciales asignadas por el profesor se conservan en la copia configurada en su servidor, fuera del historial de Git.
-
-### 6.5. Ejecutar con Apache de XAMPP
-
-1. Colocar el repositorio en `C:/xampp/htdocs/querybi-ai/` y configurar Laravel con los pasos de la sección 6.8.
-2. Confirmar que **Apache** y **MySQL** estén iniciados en el panel de XAMPP, que las bases estén importadas y que `acceso-datos/configuracion.local.php` en `htdocs` tenga los datos de ese MariaDB.
-3. Abrir la raíz del proyecto.
-
-```text
-http://localhost/querybi-ai/
+```dotenv
+APP_NAME="QueryBI AI"
+APP_URL=http://localhost/querybi-ai
+APP_ENV=local
+APP_DEBUG=false
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=rkhklybi_QueryBI
+DB_USERNAME=root
+DB_PASSWORD=
+SESSION_DRIVER=file
+CACHE_STORE=file
 ```
 
-El `index.php` de la raíz delega en Laravel, que redirige hacia la ruta `presentacion/index.html`. Apache debe tener habilitado `mod_rewrite` y permitir las reglas del `.htaccess` de la raíz.
+Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-Para acceder directamente al ingreso:
+La instalación y actualización del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Las tablas se representan con modelos Eloquent.
 
-```text
-http://localhost/querybi-ai/presentacion/acceso/login.php
+### 6.5. Ejecutar con Apache de XAMPP o Artisan
+
+1. Colocar el repositorio en `C:/xampp/htdocs/querybi-ai/`.
+2. Configurar `.env` e instalar las dependencias, según la sección 6.4.
+3. Iniciar **Apache** y **MySQL** desde XAMPP. Apache debe permitir `mod_rewrite` y los archivos `.htaccess`.
+4. Abrir `http://localhost/querybi-ai/`.
+
+También se puede ejecutar con Artisan desde la raíz:
+
+```powershell
+php artisan serve
 ```
 
-Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si se cambia el nombre o el puerto de Apache, ajustar la URL. El puerto de MariaDB se configura en `acceso-datos/configuracion.local.php`.
+Abrir `http://127.0.0.1:8000/`. La instalación de MariaDB o MySQL debe estar disponible en ambos casos. La raíz web recomendada para un servidor de producción es `public/`. El `index.php` de la raíz del repositorio es un adaptador para XAMPP que delega en el punto de entrada de Laravel.
 
 ### 6.6. Consideraciones de ejecución
 
@@ -281,51 +273,31 @@ Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si
 
 ### 6.7. Habilitar la lectura de Tienda Demo
 
-1. Importar el único `scriptBD_compatible.sql`. Al final del archivo están las sentencias para crear `querybi_lector_demo` y otorgarle `SELECT` sobre las columnas requeridas. El administrador de MySQL o MariaDB ejecuta esas sentencias con una contraseña propia y el origen desde el que se conecta PHP.
-2. Crear `acceso-datos/lectura.local.php` en la instalación con los valores de la cuenta lectora. Restringir el acceso a este archivo al servicio PHP y a quien administra el servidor.
+1. Al final de `database/sql/scriptBD_compatible.sql` se encuentran las sentencias para crear `querybi_lector_demo` y otorgar `SELECT` sobre los campos necesarios. Ejecutarlas con una clave propia y el host autorizado por MySQL o MariaDB.
+2. Configurar las siguientes variables en `.env` con los mismos datos que se registraron para la fuente de Tienda Demo:
 
-   ```php
-   <?php
-   if (!defined('QBI_SERVIDOR')) {
-       http_response_code(403);
-       exit;
-   }
-
-   return [
-       'host' => '127.0.0.1',
-       'puerto' => 3306,
-       'base' => 'rkhklybi_QueryBI_TiendaDemo',
-       'usuario' => 'querybi_lector_demo',
-       'clave' => 'CONTRASEÑA_DE_LA_CUENTA_LECTORA'
-   ];
-   ```
-
-3. Confirmar que los datos coincidan con los de la fuente Tienda Demo y su referencia `tienda_demo`. Si cambia el motor, host, puerto, base o usuario, actualizar los datos correspondientes y ejecutar la sentencia de enlace del SQL tras verificar la conexión. Al guardar cambios en esos datos, la aplicación desvincula la referencia anterior.
-4. Ingresar con una cuenta de Tienda Demo y abrir **Ejemplos → Ejecutar en Tienda Demo**.
-
-`lectura.local.php` queda excluido de Git. La plataforma conserva la referencia `tienda_demo` en su base, y PHP resuelve la contraseña en el archivo privado del servidor. Los ejemplos preparados están disponibles con la fuente habilitada mientras se prepara la cuenta lectora.
-
-### 6.8. Base de Laravel para el tercer hito
-
-Se incorpora Laravel 12 a la raíz del repositorio como base de la migración. La versión admite PHP 8.2, incluido en el entorno XAMPP del proyecto. Los módulos PHP anteriores pueden ejecutarse mediante Apache durante la migración gradual.
-
-En una consola situada en la raíz del repositorio, ejecutar `composer install`. En una instalación nueva, crear y generar la clave de `.env`:
-
-```powershell
-Copy-Item .env.example .env
-php artisan key:generate
+```dotenv
+TIENDA_DEMO_HOST=127.0.0.1
+TIENDA_DEMO_PORT=3306
+TIENDA_DEMO_DATABASE=rkhklybi_QueryBI_TiendaDemo
+TIENDA_DEMO_USERNAME=querybi_lector_demo
+TIENDA_DEMO_REGISTERED_USERNAME=
+TIENDA_DEMO_PASSWORD=
 ```
 
-Comprobar el entorno y las rutas de Laravel:
+`TIENDA_DEMO_REGISTERED_USERNAME` puede indicar el usuario registrado en la fuente si el nombre real de la cuenta lectora es distinto. La plataforma conserva la referencia `tienda_demo` en la base y Laravel carga la conexión desde `config/querybi.php`. Ejecutar `php artisan config:clear` después de cambiar el archivo.
+
+La lectura usa una conexión separada, una cuenta de permisos mínimos, una transacción de solo lectura, límite de tiempo y límite de resultados.
+
+### 6.8. Verificar Laravel
 
 ```powershell
 php artisan about
 php artisan route:list
+php artisan view:cache
 ```
 
-Configurar `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD` en `.env` con los datos reales de la plataforma. La base la sigue instalando `scriptBD_compatible.sql`, por lo que no es necesario generar las tablas de ejemplo de Laravel. Los modelos `Empresa`, `Usuario` y `FuenteDatos` utilizan los nombres y claves de las tablas existentes.
-
-Para verificar el arranque y las páginas públicas de Laravel, ejecutar `php artisan serve` y abrir `http://127.0.0.1:8000/`. El directorio de publicación de Laravel es `public/`. Durante la migración, utilizar Apache de XAMPP para recorrer también los módulos protegidos que aún se ejecutan en `presentacion/`. El archivo `.env` debe conservarse fuera de Git.
+La ruta `/up` permite comprobar el arranque del framework. Cuando el proyecto se aloja en una subcarpeta de XAMPP, usar `http://localhost/querybi-ai/up`.
 
 ## 7. Cuentas de prueba
 
@@ -349,7 +321,7 @@ Toda cuenta registrada desde Administradores o Usuarios puede ingresar con su co
 
 La presentación principal comprende cinco páginas:
 
-| Página | Archivo | Contenido |
+| Página | URL | Contenido |
 |---|---|---|
 | Inicio | `presentacion/index.html` | Propuesta del producto, ejemplo interactivo, funciones, recorrido y casos de uso |
 | Producto | `presentacion/paginas/producto.html` | Fuentes, esquema, IA, SQL, visualizaciones, reportes y responsabilidades del equipo |
@@ -371,7 +343,7 @@ El acceso y los paneles utilizan sus propias hojas de estilo, ajustadas a la mis
 
 ### 8.2. Autenticación y sesiones
 
-El ingreso se valida en PHP mediante PDO y consultas preparadas sobre MariaDB. Las cuentas iniciales son de demostración, pero su autenticación utiliza los registros de la base de datos.
+El ingreso utiliza el guard de autenticación de Laravel, Hash y el modelo Eloquent Usuario asociado a MariaDB. Las cuentas iniciales son de demostración, pero su autenticación utiliza los registros de la base de datos.
 
 Las páginas protegidas comprueban la sesión y el rol:
 
@@ -413,7 +385,7 @@ Las preguntas fuera del catálogo, las enviadas a otras fuentes y las consultas 
 
 ### 8.5. Ejemplos de consultas
 
-**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `acceso-datos/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
+**Ver ejemplo preparado** usa las preguntas, filas y SQL de referencia de `resources/data/ejemplos.json`. **Ejecutar en Tienda Demo** ejecuta una de cuatro consultas predefinidas de lectura y muestra los datos obtenidos, el gráfico y el SQL que se ejecutó.
 
 El servidor elige el SQL por el identificador del ejemplo y verifica los permisos de las tablas, las columnas y las uniones requeridas para la fuente 1 de la empresa. La ejecución usa la cuenta lectora, una transacción de solo lectura, un límite SQL de 2 segundos y un máximo de 100 filas guardadas. El escenario de productos devuelve hasta cinco.
 
@@ -535,7 +507,7 @@ Sin embargo:
 
 Por ello, localStorage no se utiliza como autoridad para autenticar usuarios o autorizar páginas.
 
-Las restricciones de acceso a páginas se comprueban mediante la sesión PHP.
+Las restricciones de acceso a páginas se comprueban mediante la autenticación y el middleware de Laravel.
 
 ### Restablecer la demostración
 
@@ -639,29 +611,11 @@ Preparar capturas y archivos que documenten:
 
 Las evidencias deben proceder de la ejecución real. Identificar el alcance de los ejemplos preparados de consultas al explicar el producto. El informe y los mockups deben corresponder a las interfaces finales utilizadas en la demostración.
 
-## 11. Cierre del primer hito y desarrollo posterior
+## 11. Estado del tercer hito y desarrollo posterior
 
-### Para cerrar el primer hito
+La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-- Comprobar en XAMPP la navegación, los formularios y las restricciones reales por rol.
-- Demostrar el registro y la consulta de una fuente persistida en MariaDB.
-- Verificar el script inicial, sus tablas, relaciones y datos de prueba.
-- Preparar las evidencias de navegación, validación y persistencia.
-- Mantener el README y el repositorio actualizados.
-- Completar el informe, ERD, diccionario de datos y propuesta de investigación
-  con el alcance y los entregables exigidos por el curso.
-
-La autenticación, las fuentes, los permisos del esquema, las cuentas, las empresas, el historial y los reportes están conectados a la base de datos.
-
-### Desarrollo posterior según la priorización de hitos
-
-El primer hito requiere al menos un flujo de registro y consulta persistente;
-no exige completar todos los módulos. Las siguientes tareas describen evolución
-pendiente del producto y no una lista de requisitos obligatorios del primer hito:
-
-- Integrar el procesamiento de lenguaje natural, la generación y validación SQL
-  y las consultas de lectura autorizadas en los hitos que exigen IA real.
-- Desarrollar la gestión de contraseñas y recuperación conforme al alcance acordado.
+Para completar el producto final del curso quedan la conexión generalizada a fuentes autorizadas, la integración auténtica con IA para generar SQL, la validación segura de esas consultas, la evaluación experimental de los enfoques de generación y la documentación final. Las preguntas compatibles con Tienda Demo continúan utilizando el catálogo predefinido hasta completar esa integración.
 
 ## 12. Trabajo con Git y GitHub
 
@@ -796,7 +750,7 @@ No se deben descartar cambios de otro integrante sin revisarlos.
 - Registros de ejecución.
 - Copias comprimidas del proyecto.
 - Configuraciones particulares del editor que no necesite el equipo.
-- Archivos `.env`, `acceso-datos/configuracion.local.php`, `acceso-datos/lectura.local.php` y dependencias de Composer (`vendor/`).
+- Archivos `.env` y dependencias de Composer (`vendor/`).
 
 Las cuentas incluidas en este proyecto son exclusivamente de demostración.
 
@@ -806,16 +760,16 @@ La instalación del curso usa MySQL en Laragon. Confirmar la versión del servic
 
 ### Preparación de datos
 
-1. Entregar `scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `rkhklybi_QueryBI` y `rkhklybi_QueryBI_TiendaDemo`.
+1. Entregar `database/sql/scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `rkhklybi_QueryBI` y `rkhklybi_QueryBI_TiendaDemo`.
 2. Confirmar el host, puerto y credenciales que usará PHP para acceder a la base de la plataforma.
 3. Pedir que se cree la cuenta lectora de Tienda Demo con las sentencias comentadas al final del mismo SQL. La sección 6.7 detalla los permisos y la conexión de esa cuenta.
 
 ### Transferencia de la aplicación
 
 1. Comprobar el funcionamiento local.
-2. Subir por FTP `index.php`, `.htaccess`, `app/`, `bootstrap/`, `config/`, `public/`, `resources/`, `routes/`, `storage/`, `presentacion/`, `logica-negocio/` y `acceso-datos/`, junto con `artisan`, `composer.json` y `composer.lock`, conservando la estructura y los archivos `.htaccess`. Instalar las dependencias de Laravel en el destino mediante Composer. Si solo se dispone de FTP, transferir `vendor/` preparado con una versión compatible de PHP y habilitar escritura en `storage/` y `bootstrap/cache/`.
-3. Configurar en el destino `.env` y `acceso-datos/configuracion.local.php` con los datos de `rkhklybi_QueryBI`, y `acceso-datos/lectura.local.php` con los de `rkhklybi_QueryBI_TiendaDemo`. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
-4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y `prueba_conexion.php`.
+2. Subir por FTP `index.php`, `.htaccess`, `app/`, `bootstrap/`, `config/`, `public/`, `resources/`, `routes/` y `storage/`, junto con `artisan`, `composer.json` y `composer.lock`, conservando la estructura y los archivos `.htaccess`. Instalar las dependencias de Laravel en el destino mediante Composer. Si solo se dispone de FTP, transferir `vendor/` preparado con una versión compatible de PHP y habilitar escritura en `storage/` y `bootstrap/cache/`.
+3. Configurar `.env` en el destino con los datos de ambas bases según las secciones 6.4 y 6.7. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
+4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y la configuración privada.
 
 ### Verificación en el destino
 
