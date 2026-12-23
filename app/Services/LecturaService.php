@@ -6,11 +6,13 @@ use App\Models\Usuario;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use JsonException;
+use LengthException;
 use PDOException;
 
 class LecturaService
 {
-    public const MAX_FILAS = 100;
+    public const MAX_FILAS = ConexionFuenteService::MAX_FILAS;
     public function __construct(private FuentesService $fuentes, private EsquemaService $esquemas,
         private ConsultasService $consultas, private ConexionFuenteService $conexion) {}
 
@@ -173,7 +175,7 @@ class LecturaService
                 try {
                     $filas = $this->conexion->ejecutarLectura($usuario, ConsultasService::FUENTE_EJEMPLOS, $sql);
                     $ejecucion['estado'] = $filas ? 'Completada' : 'Sin resultados';
-                } catch (PDOException | DomainException $error) {
+                } catch (PDOException | DomainException | LengthException | JsonException $error) {
                     Log::warning('No se pudo ejecutar la lectura de datos.', ['codigo' => $error->getCode()]);
                     $ejecucion['estado'] = 'Error';
                     $ejecucion['mensaje'] = 'No se pudo completar la lectura de Tienda Demo.';

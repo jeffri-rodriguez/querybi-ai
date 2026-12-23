@@ -6,11 +6,16 @@ use App\Models\FuenteDatos;
 use App\Models\Usuario;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
+use LengthException;
 use PDO;
+use PDOException;
 use Throwable;
 
 class ConexionFuenteService
 {
+    public const MAX_FILAS = 100;
+    private const MAX_BYTES_RESULTADO = 2_000_000;
+
     public function disponible(Usuario $usuario, int $fuenteId): bool
     {
         return $this->configuracion($usuario, $fuenteId) !== null;
@@ -33,16 +38,52 @@ class ConexionFuenteService
      */
     public function ejecutarLectura(Usuario $usuario, int $fuenteId, string $sql): array
     {
+        return $this->ejecutarConsulta($usuario, $fuenteId, $sql)['filas'];
+    }
+
+    /** Lee SQL ya autorizado y limitado, conservando los nombres reales de todas las columnas. */
+    public function ejecutarConsulta(Usuario $usuario, int $fuenteId, string $sql): array
+    {
         $lector = $this->conectar($usuario, $fuenteId);
+        $lector->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
         $lector->exec('SET TRANSACTION READ ONLY');
         $lector->beginTransaction();
+        $sentencia = null;
         try {
-            $filas = $lector->query($sql)->fetchAll(PDO::FETCH_NUM);
+            $sentencia = $lector->prepare($sql);
+            $sentencia->execute();
+            $columnas = [];
+            for ($indice = 0; $indice < $sentencia->columnCount(); $indice++) {
+                $metadatos = $sentencia->getColumnMeta($indice);
+                $columnas[] = $metadatos['name'] ?? 'Columna ' . ($indice + 1);
+            }
+            $bytes = strlen(json_encode($columnas, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+            $filas = [];
+            while (count($filas) <= self::MAX_FILAS && ($fila = $sentencia->fetch(PDO::FETCH_NUM)) !== false) {
+                $tamano = 0;
+                foreach ($fila as $valor) {
+                    $tamano += is_string($valor) ? strlen($valor) : 32;
+                }
+                if ($bytes + $tamano > self::MAX_BYTES_RESULTADO) {
+                    throw new LengthException('El resultado es demasiado grande. Reduce las columnas o los datos solicitados.');
+                }
+                $bytes += strlen(json_encode($fila, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+                if ($bytes > self::MAX_BYTES_RESULTADO) {
+                    throw new LengthException('El resultado es demasiado grande. Reduce las columnas o los datos solicitados.');
+                }
+                $filas[] = $fila;
+            }
+            $sentencia->closeCursor();
             $lector->commit();
-            return $filas;
+            return ['columnas' => $columnas, 'filas' => $filas];
         } catch (Throwable $error) {
-            if ($lector->inTransaction()) {
-                $lector->rollBack();
+            try {
+                $sentencia?->closeCursor();
+                if ($lector->inTransaction()) {
+                    $lector->rollBack();
+                }
+            } catch (PDOException) {
+                // La conexión se cierra al terminar; se conserva el error original de lectura.
             }
             throw $error;
         }

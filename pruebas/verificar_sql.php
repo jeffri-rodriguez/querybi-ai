@@ -92,4 +92,20 @@ foreach ($rechazadas as $sql) {
         // La política debe rechazar la consulta de forma controlada.
     }
 }
-echo 'VAL-01 | Aprobado | ' . count($validas) . ' consultas autorizadas y ' . count($rechazadas) . " consultas rechazadas.\n";
+$limites = [
+    'SELECT id FROM ventas ORDER BY id' => 'SELECT id FROM ventas ORDER BY id LIMIT 101',
+    "SELECT id FROM clientes WHERE nombre = 'LIMIT 5; texto' ; " => "SELECT id FROM clientes WHERE nombre = 'LIMIT 5; texto' LIMIT 101",
+    'SELECT id FROM ventas LIMIT 5;' => 'SELECT id FROM ventas LIMIT 5',
+    'SELECT id FROM ventas LIMIT 0' => 'SELECT id FROM ventas LIMIT 0',
+    'SELECT id FROM ventas LIMIT 500 OFFSET 10' => 'SELECT id FROM ventas LIMIT 101 OFFSET 10',
+    'SELECT id FROM ventas LIMIT 10, 500;' => 'SELECT id FROM ventas LIMIT 10, 101',
+    'SELECT id FROM ventas LIMIT 5 OFFSET 100' => 'SELECT id FROM ventas LIMIT 5 OFFSET 100',
+    'SELECT id FROM ventas LIMIT 100' => 'SELECT id FROM ventas LIMIT 100',
+    'SELECT id FROM ventas LIMIT 101' => 'SELECT id FROM ventas LIMIT 101',
+];
+foreach ($limites as $sql => $esperado) {
+    if ($validador->limitar($sql, $contexto, 100) !== $esperado) {
+        throw new RuntimeException('El límite de ejecución no conserva la semántica de la consulta: ' . $sql);
+    }
+}
+echo 'VAL-01 | Aprobado | ' . count($validas) . ' consultas autorizadas, ' . count($rechazadas) . ' consultas rechazadas y ' . count($limites) . " límites comprobados.\n";

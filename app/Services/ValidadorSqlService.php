@@ -6,7 +6,7 @@ use DomainException;
 
 class ValidadorSqlService
 {
-    public function validar(string $sql, array $contexto): void
+    public function validar(string $sql, array $contexto): array
     {
         $consulta = (new AnalizadorSqlLectura())->analizar($sql);
         $permitidas = array_column($contexto['tablas'], null, 'nombre');
@@ -41,6 +41,23 @@ class ValidadorSqlService
             }
             $this->validarExpresion($expresion, $tablas);
         }
+        return ['limite' => $consulta['limite'], 'fin' => $consulta['fin']];
+    }
+
+    /** Autoriza el SQL y conserva su orden y desplazamiento, limitando las filas obtenidas. */
+    public function limitar(string $sql, array $contexto, int $maxFilas): string
+    {
+        $estructura = $this->validar($sql, $contexto);
+        $sentencia = substr($sql, 0, $estructura['fin']);
+        $limite = $estructura['limite'];
+        $cantidad = $maxFilas + 1;
+        if ($limite === null) {
+            return $sentencia . ' LIMIT ' . $cantidad;
+        }
+        if ((int) $limite['valor'] > $cantidad) {
+            return substr_replace($sentencia, (string) $cantidad, $limite['inicio'], $limite['fin'] - $limite['inicio']);
+        }
+        return $sentencia;
     }
 
     private function registrarTabla(array $tabla, array $permitidas, array &$tablas): void

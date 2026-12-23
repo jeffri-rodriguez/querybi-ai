@@ -92,17 +92,22 @@ class AnalizadorSqlLectura
                 $this->aceptar('ASC') || $this->aceptar('DESC');
             } while ($this->aceptar(','));
         }
+        $limite = null;
         if ($this->aceptar('LIMIT')) {
-            $this->limite();
-            if ($this->aceptar(',') || $this->aceptar('OFFSET')) {
+            $limite = $this->limite();
+            if ($this->aceptar(',')) {
+                // LIMIT desplazamiento, cantidad
+                $limite = $this->limite();
+            } elseif ($this->aceptar('OFFSET')) {
                 $this->limite();
             }
         }
+        $fin = $this->tokens[$this->posicion - 1]['fin'];
         $this->aceptar(';');
         if ($this->actual() !== null) {
             throw new DomainException('La consulta contiene una sentencia, cláusula o construcción no permitida.');
         }
-        return compact('seleccion', 'origen', 'uniones', 'donde', 'grupos', 'habiendo', 'orden');
+        return compact('seleccion', 'origen', 'uniones', 'donde', 'grupos', 'habiendo', 'orden', 'limite', 'fin');
     }
 
     private function tokenizar(string $sql): array
@@ -208,13 +213,14 @@ class AnalizadorSqlLectura
         return ['nombre' => $nombre, 'alias' => $this->alias() ?? $nombre];
     }
 
-    private function limite(): void
+    private function limite(): array
     {
         $token = $this->actual();
         if ($token === null || $token['tipo'] !== 'numero' || !ctype_digit($token['valor']) || strlen($token['valor']) > 18) {
             throw new DomainException('LIMIT y OFFSET deben ser enteros no negativos.');
         }
         $this->posicion++;
+        return $token;
     }
 
     private function listaExpresiones(): array
