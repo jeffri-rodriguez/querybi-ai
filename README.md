@@ -6,7 +6,7 @@ QueryBI AI es una aplicación web orientada a consultar y analizar información 
 
 El proyecto fue migrado a una nueva aplicación Laravel 12 creada con Composer para el tercer hito. Los controladores MVC atienden las rutas, los modelos Eloquent representan las entidades de la base de datos y las vistas Blade muestran la interfaz. Laravel gestiona la sesión, la autenticación, el control de acceso y la protección CSRF. MariaDB en XAMPP y MySQL en el servidor del curso conservan el esquema empresarial existente y sus datos.
 
-La interfaz pública y los módulos de administración y análisis mantienen las funcionalidades del avance anterior. La generación dinámica de SQL mediante un servicio de IA sigue pendiente.
+La interfaz pública y los módulos de administración y análisis mantienen las funcionalidades del avance anterior. La aplicación integra Google Gemini para generar SQL con el contexto autorizado de cada fuente. El SQL generado queda pendiente de validación y ejecución dinámica.
 
 ## 1. Estado actual del proyecto
 
@@ -21,7 +21,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Panel empresarial | Consultas, reportes y actividad del usuario desde la base de datos |
 | Panel general | Indicadores de empresas y administradores consultados en MariaDB |
 | Apariencia del acceso y los paneles | Colores y tipografía alineados con la web pública; avisos técnicos conservados |
-| Preguntas escritas | Lectura de preguntas compatibles con Tienda Demo y registro de las demás como pendientes |
+| Preguntas escritas | Generación de SQL con Gemini cuando está configurado; consultas predefinidas de demostración disponibles sin IA |
 | Ejemplos internos | Resultados preparados y ejecución de cuatro consultas de lectura sobre Tienda Demo |
 | Historial y detalle | Consultas, filtros y paginación desde la base de datos |
 | Reportes | Guardado, edición, eliminación, vista previa y exportación CSV por cuenta |
@@ -34,10 +34,10 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
 | Registro autónomo de empresas | Pendiente |
 | Conexión efectiva a fuentes empresariales | Conexión a fuentes MySQL/MariaDB autorizadas; consultas predefinidas de Tienda Demo |
-| Generación de SQL con IA | Pospuesta |
+| Generación de SQL con IA | Google Gemini con contexto autorizado, SQL pendiente de validación y registro del modelo y tiempo |
 | Ejecución SQL y resultados | Consultas predefinidas de solo lectura y resultados persistentes de Tienda Demo |
 
-La migración MVC conserva los módulos y los datos existentes. La integración de IA está pendiente. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
+La migración MVC conserva los módulos y los datos existentes. La generación de SQL mediante IA está integrada y su validación dinámica está pendiente. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
 ## 2. Arquitectura MVC de Laravel
 
@@ -245,9 +245,18 @@ CACHE_STORE=file
 
 Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. La migración de fuentes añade la columna nullable `credencial_cifrada` si todavía falta.
+La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes y los metadatos de generación de IA del historial.
 
 Conservar el valor de `APP_KEY` de la instalación. Laravel lo utiliza para cifrar y recuperar las credenciales de fuentes.
+
+Para habilitar la generación de SQL, obtener una clave en [Google AI Studio](https://aistudio.google.com/apikey) y configurar en el `.env` local:
+
+```dotenv
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Completar la clave localmente y usar un modelo de generación de texto compatible con respuestas JSON. Ejecutar `php artisan config:clear` después de cambiar la configuración. QueryBI envía a Gemini la pregunta y los metadatos del esquema autorizado, sin enviar credenciales de las fuentes ni sus filas.
 
 ### 6.5. Ejecutar Laravel con Artisan
 
@@ -378,7 +387,9 @@ La pantalla Consultas permite:
 3. Pulsar **Enviar pregunta**.
 4. Revisar el estado o las filas en **Detalle de consulta**.
 
-Con **Tienda Demo** seleccionada, **Preguntas disponibles en Tienda Demo** muestra las cuatro preguntas que se pueden ejecutar y permite cargar una en el formulario. El servidor reconoce esas preguntas y sus variantes registradas, independientemente de las mayúsculas, las tildes y los espacios consecutivos. Por ejemplo, *Ventas mensuales del primer trimestre de 2025* ejecuta la consulta de importes mensuales.
+Con Gemini configurado, cada pregunta se envía al servicio con el esquema autorizado de su fuente. El historial muestra el SQL candidato, el modelo, el tiempo de generación y el estado de validación pendiente. Una generación fallida o una pregunta que no puede responderse se registra con su mensaje. La ejecución de SQL generado se incorporará después de implementar el validador dinámico.
+
+Sin una clave de IA configurada, se mantiene el recorrido de demostración. Con **Tienda Demo** seleccionada, **Preguntas disponibles en Tienda Demo** muestra las cuatro preguntas que se pueden ejecutar y permite cargar una en el formulario. El servidor reconoce esas preguntas y sus variantes registradas, independientemente de las mayúsculas, las tildes y los espacios consecutivos. Por ejemplo, *Ventas mensuales del primer trimestre de 2025* ejecuta la consulta de importes mensuales.
 
 La pregunta original y su resultado quedan asociados a la cuenta, la empresa y la fuente. La ejecución usa el catálogo predefinido de SQL y las mismas comprobaciones de permisos que **Ejemplos**. Un resultado con filas se puede guardar como reporte desde el detalle y descargar como CSV.
 
@@ -429,7 +440,7 @@ El administrador puede proporcionar una contraseña de conexión para cada fuent
 
 Desde el detalle de una fuente habilitada, pulsar **Probar conexión**. La aplicación abre la conexión con el usuario configurado, inicia una transacción de solo lectura y ejecuta `SELECT 1`. Si el servidor responde, muestra la confirmación. Los errores se presentan sin publicar las credenciales.
 
-El esquema y sus permisos se configuran por separado. Las preguntas libres de las fuentes empresariales aún requieren la integración de IA para generar y validar SQL.
+El esquema y sus permisos se configuran por separado. Gemini puede generar SQL a partir de las preguntas de las fuentes empresariales y su contexto autorizado. Su ejecución requiere completar la validación dinámica.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.
@@ -618,7 +629,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 
 La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-Para completar el producto final del curso quedan la integración auténtica con IA para generar SQL, la validación segura y la ejecución de las consultas generadas en las fuentes autorizadas, la evaluación experimental y la documentación final. Las preguntas compatibles con Tienda Demo continúan utilizando el catálogo predefinido hasta completar esa integración.
+Para completar el producto final del curso quedan la validación segura y la ejecución del SQL generado por Gemini en las fuentes autorizadas, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
 
 ## 12. Trabajo con Git y GitHub
 

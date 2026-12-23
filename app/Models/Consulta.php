@@ -11,7 +11,7 @@ class Consulta extends Model
 {
     protected $table = 'historial_consultas';
     public $timestamps = false;
-    protected $fillable = ['empresa_id', 'usuario_id', 'fuente_id', 'pregunta_usuario', 'tipo', 'ejemplo_clave', 'sql_generado', 'estado', 'estado_validacion', 'mensaje_error', 'duracion_ms', 'fecha_finalizacion'];
+    protected $fillable = ['empresa_id', 'usuario_id', 'fuente_id', 'pregunta_usuario', 'tipo', 'ejemplo_clave', 'sql_generado', 'modelo_ia', 'metodo_ia', 'duracion_generacion_ms', 'estado', 'estado_validacion', 'mensaje_error', 'duracion_ms', 'fecha_finalizacion'];
 
     public function scopePropietario(Builder $query, Usuario $usuario): Builder
     {

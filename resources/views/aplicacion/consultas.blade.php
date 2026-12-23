@@ -29,18 +29,22 @@
                 <p class="mensaje error" role="alert">{{ $error }}</p>
             @endif
             @if($fuentes)
+                @if($iaDisponible)
+                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. Podrás revisar el SQL pendiente de validación en tu historial.</p>
+                @elseif($preguntasDemo)
+                    <p>La IA no está configurada. Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
+                @else
+                    <p>La IA no está configurada. Las preguntas de tus fuentes se registran como pendientes en tu historial.</p>
+                @endif
                 @if($preguntasDemo)
-                    <p>Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
                     <details class="espacio-superior">
-                        <summary>Preguntas disponibles en Tienda Demo</summary>
+                        <summary>{{ $iaDisponible ? 'Ideas de preguntas de Tienda Demo' : 'Preguntas disponibles en Tienda Demo' }}</summary>
                         <ul>
                             @foreach($preguntasDemo as $clave => $modelo)
                                 <li><a href="consultas.php?ejemplo={!! rawurlencode($clave) !!}#pregunta">{{ $modelo['pregunta'] }}</a></li>
                             @endforeach
                         </ul>
                     </details>
-                @else
-                    <p>Las preguntas de tus fuentes se registran como pendientes en tu historial.</p>
                 @endif
                 <form id="form-consulta" action="consultas.php" method="post" class="espacio-superior">
                     @csrf
@@ -59,7 +63,7 @@
                         <label for="pregunta">¿Qué deseas conocer?</label>
                         <textarea id="pregunta" name="pregunta" minlength="5" maxlength="1000" required>{{ $pregunta }}</textarea>
                     </div>
-                    <button id="guardar-pregunta" class="boton" type="submit">Enviar pregunta</button>
+                    <button id="guardar-pregunta" class="boton" type="submit">{{ $iaDisponible ? 'Generar consulta SQL' : 'Enviar pregunta' }}</button>
                 </form>
             @else
                 <p class="aviso">Tu empresa necesita una fuente habilitada para registrar preguntas.</p>

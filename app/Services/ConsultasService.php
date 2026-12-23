@@ -29,9 +29,9 @@ class ConsultasService
         // INSERT ... SELECT comprueba cuenta, empresa y fuente dentro de la misma escritura.
         $sql = "INSERT INTO historial_consultas
             (empresa_id, usuario_id, fuente_id, pregunta_usuario, tipo, ejemplo_clave, estado,
-            estado_validacion, sql_generado, mensaje_error, duracion_ms, fecha_finalizacion)
+            estado_validacion, sql_generado, modelo_ia, metodo_ia, duracion_generacion_ms, mensaje_error, duracion_ms, fecha_finalizacion)
             SELECT f.empresa_id, u.id, f.id, :pregunta, :tipo, :ejemplo, :estado,
-                   :validacion, :sql, :mensaje, :duracion, $finalizacion
+                   :validacion, :sql, :modelo_ia, :metodo_ia, :duracion_generacion_ms, :mensaje, :duracion, $finalizacion
             FROM fuentes_datos f
             JOIN empresas e ON e.id = f.empresa_id AND e.estado = 'Activo'
             JOIN usuarios u ON u.empresa_id = f.empresa_id AND u.id = :usuario
@@ -41,6 +41,8 @@ class ConsultasService
             'pregunta' => $pregunta, 'tipo' => $esEjemplo ? 'ejemplo' : 'pregunta', 'ejemplo' => $ejemplo['id'] ?? null,
             'estado' => $estado, 'validacion' => $ejecucion['validacion'] ?? ($esEjemplo ? 'No aplica' : 'Pendiente'),
             'sql' => $ejecucion['sql'] ?? null, 'mensaje' => $ejecucion['mensaje'] ?? null, 'duracion' => $ejecucion['duracion'] ?? null,
+            'modelo_ia' => $ejecucion['modelo_ia'] ?? null, 'metodo_ia' => $ejecucion['metodo_ia'] ?? null,
+            'duracion_generacion_ms' => $ejecucion['duracion_generacion_ms'] ?? null,
             'usuario' => $usuario->id, 'fuente' => $fuente, 'empresa' => $usuario->empresa_id,
         ]);
         return $afectadas === 1 ? (int) DB::getPdo()->lastInsertId() : null;

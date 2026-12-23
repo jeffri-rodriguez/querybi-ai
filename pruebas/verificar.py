@@ -149,7 +149,7 @@ class Entorno:
             f'APP_NAME="QueryBI AI"\nAPP_ENV=testing\nAPP_KEY=base64:{clave_app}\nAPP_DEBUG=false\n'
             f'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT={self.puerto_db}\n'
             'DB_DATABASE=rkhklybi_QueryBI\nDB_USERNAME=root\nDB_PASSWORD=\n'
-            'SESSION_DRIVER=file\nCACHE_STORE=file\nAPP_LOCALE=es\n', encoding="utf-8",
+            'SESSION_DRIVER=file\nCACHE_STORE=file\nAPP_LOCALE=es\nGEMINI_API_KEY=\n', encoding="utf-8",
         )
         puerto = puerto_libre()
         verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
@@ -272,15 +272,20 @@ def probar(entorno, opciones, casos):
             "SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
         ) == "text", "El instalador no creó la columna de credencial cifrada.")
-        # Simular el esquema anterior para comprobar también la migración de Laravel.
-        entorno.sql("ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada;")
+        columnas_ia = ("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
+                      "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms');")
+        verificar(entorno.sql(columnas_ia) == "3", "El script no creó los metadatos de IA.")
+        # Simular el esquema anterior y comprobar las migraciones de Laravel.
+        entorno.sql("ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
+                    "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms;")
         comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
         verificar(entorno.sql(
             "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
         ) == "1", "La migración de Laravel no agregó la credencial cifrada.")
+        verificar(entorno.sql(columnas_ia) == "3", "La migración de Laravel no agregó los metadatos de IA.")
         entorno.configurar_lector()
-        return f"17 tablas, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+        return f"17 tablas, migraciones de credenciales e IA, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
     caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
          "Ambos esquemas, 17 tablas y RUC obligatorio.", instalar)
@@ -746,6 +751,42 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
 
     caso("REP-01", "Gestión de reportes y exportación CSV", "Guardar, editar, descargar y eliminar un reporte",
          "Conservar las filas originales durante toda la gestión del reporte.", reporte)
+
+    def generacion_ia():
+        prueba = comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_gemini.php')], cwd=entorno.app)
+        verificar("IA-01 | Aprobado" in prueba, "Falló el conector de Gemini con respuestas HTTP simuladas.")
+        ids = json.loads(comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_generacion_consulta.php'),
+            str(fuente_creada["id"]), str(fuente_creada["id_conectada"])], cwd=entorno.app))
+        verificar(len(ids) == 6 and all(isinstance(i, int) and i > 0 for i in ids), "Faltan consultas generadas en el historial.")
+        registros = entorno.sql("SELECT estado,estado_validacion,COALESCE(modelo_ia,''),metodo_ia,"
+            "duracion_generacion_ms IS NOT NULL,fecha_finalizacion IS NOT NULL FROM rkhklybi_QueryBI.historial_consultas "
+            f"WHERE id IN ({','.join(map(str, ids))}) ORDER BY id;").splitlines()
+        verificar(registros == [
+            "Pendiente\tPendiente\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
+            "Rechazada\tNo aplica\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1",
+            "Pendiente\tPendiente\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
+            "Error\tNo aplica\tgemini-modelo-prueba\tcontexto_esquema\t1\t1",
+            "Pendiente\tPendiente\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
+            "Rechazada\tNo aplica\t\tcontexto_esquema\t0\t1",
+        ], "Los estados, el modelo, el método o la duración de IA no se guardaron correctamente.")
+        detalle = APP + f"detalle-consulta.php?consulta={ids[0]}"
+        pagina = nueva_sesion.pedir(detalle, contiene="SQL generado por IA", excluye="Guardar reporte")[0]
+        verificar("SELECT SUM(total_importe) AS total FROM ventas" in pagina and "gemini-modelo-prueba-123" in pagina,
+                  "El detalle no muestra el SQL generado y la versión del modelo.")
+        admin.pedir(detalle, 404)
+        otra_empresa.pedir(detalle, 404)
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[1]}", contiene="Faltan los costos autorizados.")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[2]}", contiene="DROP TABLE ventas", excluye="Guardar reporte")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[3]}", contiene="límite de solicitudes", excluye="clave-exclusiva-de-prueba")
+        otra_empresa.pedir(APP + f"detalle-consulta.php?consulta={ids[5]}", contiene="no tiene tablas y campos autorizados")
+        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id IN ({','.join(map(str, ids))});") == "0",
+                  "Se ejecutó SQL de IA antes de su validación.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "Una consulta generada modificó los datos de demostración.")
+        return "Gemini simulado: SQL y metadatos persistentes, errores y rechazos visibles, aislamiento por cuenta y SQL sin ejecutar."
+
+    caso("IA-02", "Generación de SQL desde consultas y persistencia",
+         "Simular respuestas de Gemini desde el controlador, incluyendo una sentencia insegura y errores",
+         "Guardar únicamente SQL candidato y trazas mínimas, sin ejecutar y sin exponer datos ajenos.", generacion_ia)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

@@ -20,8 +20,9 @@
             <a href="historial.php">Volver al historial</a>
         </div>
         @if($guardada)
-            <p class="mensaje" role="status">{!! $fila['estado'] === 'Pendiente'
-                ? 'Pregunta registrada como pendiente.' : 'Pregunta registrada en tu historial.' !!}</p>
+            <p class="mensaje" role="status">{{ $esIA && $fila['sql_generado'] !== null && $fila['estado_validacion'] === 'Pendiente'
+                ? 'SQL generado y guardado. Pendiente de validación.' : ($fila['estado'] === 'Pendiente'
+                    ? 'Pregunta registrada como pendiente.' : 'Pregunta registrada en tu historial.') }}</p>
         @endif
         <section class="tarjeta">
             <h2>Pregunta registrada</h2>
@@ -29,19 +30,27 @@
             <div class="dos-columnas">
                 <div><h3>Fuente</h3><p>{{ $fila['fuente'] }}</p></div>
                 <div><h3>Fecha</h3><p>{!! \App\Services\ConsultasService::fecha($fila['fecha_consulta']) !!}</p></div>
-                <div><h3>Tipo</h3><p>{!! $esEjecucion ? 'Consulta de lectura' : ($esEjemplo ? 'Ejemplo preparado' : 'Pregunta propia') !!}</p></div>
+                <div><h3>Tipo</h3><p>{{ $esIA ? 'Consulta con IA' : ($esEjecucion ? 'Consulta de lectura' : ($esEjemplo ? 'Ejemplo preparado' : 'Pregunta propia')) }}</p></div>
                 <div><h3>Estado</h3><p>{{ \App\Services\ConsultasService::etiquetaEstado($fila) }}</p></div>
-                @if($esEjecucion)
+                @if($esEjecucion || $esIA)
                     <div><h3>Validación</h3><p>{{ $fila['estado_validacion'] }}</p></div>
-                    @if($fila['duracion_ms'] !== null)
-                        <div><h3>Tiempo de procesamiento</h3><p>{!! (int) $fila['duracion_ms'] !!} ms</p></div>
-                    @endif
+                @endif
+                @if($esIA && $fila['modelo_ia'] !== null)
+                    <div><h3>Modelo de IA</h3><p>{{ $fila['modelo_ia'] }}</p></div>
+                @endif
+                @if($esIA && $fila['duracion_generacion_ms'] !== null)
+                    <div><h3>Tiempo de generación</h3><p>{{ (int) $fila['duracion_generacion_ms'] }} ms</p></div>
+                @endif
+                @if($esEjecucion && $fila['duracion_ms'] !== null)
+                    <div><h3>Tiempo de procesamiento</h3><p>{{ (int) $fila['duracion_ms'] }} ms</p></div>
                 @endif
             </div>
-            @if($fila['mensaje_error'] && ($esEjecucion || $fila['estado'] === 'Pendiente'))
+            @if($fila['mensaje_error'] && ($esEjecucion || $esIA || $fila['estado'] === 'Pendiente'))
                 <p class="aviso">{{ $fila['mensaje_error'] }}</p>
             @elseif($esEjemplo && !$esEjecucion)
                 <p class="aviso">{!! $ejemploDisponible ? 'Este registro corresponde a un ejemplo preparado con datos ficticios.' : 'El ejemplo asociado a este registro ya no está disponible.' !!}</p>
+            @elseif($esIA && $fila['estado_validacion'] === 'Pendiente')
+                <p class="aviso">La consulta generada está pendiente de validación.</p>
             @elseif($fila['estado'] === 'Pendiente')
                 <p class="aviso">Tu pregunta quedó pendiente. Revisa las opciones disponibles desde Consultas.</p>
             @endif
@@ -52,6 +61,12 @@
                 <a href="consultas.php" class="boton boton-secundario">Nueva pregunta</a>
             </div>
         </section>
+        @if($esIA && $fila['sql_generado'] !== null && $resultado === null)
+            <section class="tarjeta espacio-superior">
+                <h2>SQL generado por IA</h2>
+                <pre class="sql"><code>{{ $fila['sql_generado'] }}</code></pre>
+            </section>
+        @endif
         @if($resultado !== null)
             <section class="tarjeta espacio-superior">
                 <div class="resumen-resultado">

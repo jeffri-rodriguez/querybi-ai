@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Usuario;
 use App\Services\ConsultasService;
 use App\Services\FuentesService;
+use App\Services\GeneracionConsultaService;
 use App\Services\LecturaService;
 use DomainException;
 use Illuminate\Http\Request;
@@ -12,7 +13,8 @@ use Throwable;
 
 class ConsultasController extends Controller
 {
-    public function __construct(private ConsultasService $consultas, private FuentesService $fuentes, private LecturaService $lecturas) {}
+    public function __construct(private ConsultasService $consultas, private FuentesService $fuentes,
+        private LecturaService $lecturas, private GeneracionConsultaService $generacion) {}
 
     public function index(Request $request)
     {
@@ -20,6 +22,7 @@ class ConsultasController extends Controller
         try {
             $fuentes = array_column(array_filter($this->fuentes->contexto($usuario), fn (array $fuente) => $fuente['habilitada']), null, 'id');
             $preguntasDemo = isset($fuentes[ConsultasService::FUENTE_EJEMPLOS]) ? $this->lecturas->preguntasDisponibles() : [];
+            $iaDisponible = $this->generacion->disponible();
             $pregunta = '';
             $fuenteId = count($fuentes) === 1 ? (int) array_key_first($fuentes) : null;
             $error = '';
@@ -31,9 +34,13 @@ class ConsultasController extends Controller
                 } elseif ($fuenteId === null || !isset($fuentes[$fuenteId])) {
                     $error = 'Selecciona una fuente habilitada de tu empresa.';
                 } else {
-                    $consulta = $fuenteId === ConsultasService::FUENTE_EJEMPLOS ? $this->lecturas->reconocer($pregunta, $preguntasDemo) : null;
-                    $id = $consulta === null ? $this->consultas->guardar($usuario, $fuenteId, $pregunta)
-                        : $this->lecturas->ejecutar($usuario, $consulta, $pregunta);
+                    if ($iaDisponible) {
+                        $id = $this->generacion->registrar($usuario, $fuenteId, $pregunta);
+                    } else {
+                        $consulta = $fuenteId === ConsultasService::FUENTE_EJEMPLOS ? $this->lecturas->reconocer($pregunta, $preguntasDemo) : null;
+                        $id = $consulta === null ? $this->consultas->guardar($usuario, $fuenteId, $pregunta)
+                            : $this->lecturas->ejecutar($usuario, $consulta, $pregunta);
+                    }
                     if ($id !== null) {
                         $request->session()->flash('consulta_guardada', $id);
                         return redirect()->route('aplicacion.detalle', ['consulta' => $id], 303);
@@ -47,7 +54,7 @@ class ConsultasController extends Controller
                     $fuenteId = ConsultasService::FUENTE_EJEMPLOS;
                 }
             }
-            return response()->view('aplicacion.consultas', compact('fuentes', 'preguntasDemo', 'pregunta', 'fuenteId', 'error'), $error === '' ? 200 : 422);
+            return response()->view('aplicacion.consultas', compact('fuentes', 'preguntasDemo', 'pregunta', 'fuenteId', 'error', 'iaDisponible'), $error === '' ? 200 : 422);
         } catch (Throwable $fallo) {
             return $this->fallo($fallo, 'No se pudo cargar o registrar la pregunta.', 'presentacion/aplicacion/consultas.php');
         }
@@ -88,13 +95,14 @@ class ConsultasController extends Controller
         try {
             $fila = $this->abrir($request->user(), $request->query('consulta'));
             $esEjemplo = $fila['tipo'] === 'ejemplo';
+            $esIA = $fila['metodo_ia'] !== null;
             $ejemploDisponible = $esEjemplo && isset($this->consultas->ejemplos()[$fila['ejemplo_clave'] ?? '']);
             $esEjecucion = $esEjemplo ? $fila['estado_validacion'] !== 'No aplica' : in_array($fila['estado_validacion'], ['Valida', 'Rechazada'], true);
             $resultado = !$esEjemplo && in_array($fila['estado'], ['Completada', 'Sin resultados'], true)
                 ? $this->consultas->resultado($request->user(), (int) $fila['id']) : null;
             $id = (int) $fila['id'];
             $guardada = $request->session()->pull('consulta_guardada') === $id;
-            return view('aplicacion.detalle-consulta', compact('fila', 'esEjemplo', 'ejemploDisponible', 'esEjecucion', 'resultado', 'id', 'guardada'));
+            return view('aplicacion.detalle-consulta', compact('fila', 'esEjemplo', 'esIA', 'ejemploDisponible', 'esEjecucion', 'resultado', 'id', 'guardada'));
         } catch (DomainException $error) {
             return $this->error($error->getCode(), 'Consulta no disponible', $error->getMessage(), 'presentacion/aplicacion/historial.php');
         } catch (Throwable $error) {

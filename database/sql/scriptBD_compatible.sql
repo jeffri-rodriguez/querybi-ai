@@ -148,6 +148,9 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.historial_consultas (
     tipo ENUM('pregunta','ejemplo') NOT NULL DEFAULT 'pregunta',
     ejemplo_clave VARCHAR(32) NULL,
     sql_generado TEXT NULL,
+    modelo_ia VARCHAR(128) NULL,
+    metodo_ia VARCHAR(32) NULL,
+    duracion_generacion_ms INT UNSIGNED NULL,
     estado ENUM('Pendiente','Completada','Sin resultados','Rechazada','Error') NOT NULL DEFAULT 'Pendiente',
     estado_validacion ENUM('Pendiente','Valida','Rechazada','No aplica') NOT NULL DEFAULT 'Pendiente',
     mensaje_error TEXT NULL,
@@ -296,6 +299,31 @@ SET @qbi_migrar_credencial = NOT EXISTS (
 );
 SET @qbi_ddl = IF(@qbi_migrar_credencial,
     'ALTER TABLE rkhklybi_QueryBI.fuentes_datos ADD COLUMN credencial_cifrada TEXT NULL AFTER referencia_credencial', 'DO 0');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+-- Registrar el modelo, el metodo y la duracion de la generacion SQL con IA.
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'modelo_ia'
+), 'DO 0', 'ALTER TABLE rkhklybi_QueryBI.historial_consultas ADD COLUMN modelo_ia VARCHAR(128) NULL AFTER sql_generado');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'metodo_ia'
+), 'DO 0', 'ALTER TABLE rkhklybi_QueryBI.historial_consultas ADD COLUMN metodo_ia VARCHAR(32) NULL AFTER modelo_ia');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'duracion_generacion_ms'
+), 'DO 0', 'ALTER TABLE rkhklybi_QueryBI.historial_consultas ADD COLUMN duracion_generacion_ms INT UNSIGNED NULL AFTER metodo_ia');
 PREPARE qbi_migracion FROM @qbi_ddl;
 EXECUTE qbi_migracion;
 DEALLOCATE PREPARE qbi_migracion;
