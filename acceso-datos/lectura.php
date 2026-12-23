@@ -84,12 +84,15 @@ function qbi_lectura_configuracion(?array $fuente): ?array
         || !is_int($config['puerto'] ?? null) || $config['puerto'] < 1 || $config['puerto'] > 65535) {
         return null;
     }
-    foreach (['host' => 'servidor', 'base' => 'base', 'usuario' => 'usuario'] as $dato => $campo) {
+    foreach (['host' => 'servidor', 'base' => 'base'] as $dato => $campo) {
         if (!is_string($config[$dato] ?? null) || $config[$dato] === '' || $config[$dato] !== $fuente[$campo]) {
             return null;
         }
     }
-    if ($config['puerto'] !== (int) $fuente['puerto']
+    $usuario = $config['usuario'] ?? null;
+    if (!is_string($usuario) || $usuario === ''
+        || !in_array($fuente['usuario'], [$usuario, $config['usuario_registrado'] ?? $usuario], true)
+        || $config['puerto'] !== (int) $fuente['puerto']
         || !preg_match('/\A[a-zA-Z0-9_.:\[\]-]{1,255}\z/', $config['host'])
         || !preg_match('/\A[a-zA-Z0-9_]{1,64}\z/', $config['base'])) {
         return null;
