@@ -26,4 +26,21 @@ class Usuario extends Authenticatable
     {
         return $this->belongsTo(Empresa::class, 'empresa_id');
     }
+
+    public function accesoHabilitado(): bool
+    {
+        if (!$this->activo) {
+            return false;
+        }
+        if ($this->rol === 'superadministrador') {
+            return $this->empresa_id === null;
+        }
+        return in_array($this->rol, ['administrador', 'usuario'], true)
+            && $this->empresa?->estado === 'Activo';
+    }
+
+    public function getRememberTokenName()
+    {
+        return null;
+    }
 }

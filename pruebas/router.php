@@ -28,12 +28,8 @@ if (preg_match('~^presentacion/assets/(?:css|js|imagenes)/[a-zA-Z0-9_-]+\.(css|j
     return true;
 }
 
-if ($relativa === '' || $relativa === 'up' || preg_match('~^presentacion/(?:index\.html|paginas/[a-z-]+\.html)$~D', $relativa)) {
-    $_SERVER['SCRIPT_FILENAME'] = $raiz . '/index.php';
-    $_SERVER['SCRIPT_NAME'] = $prefijo . 'index.php';
-    $_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
-    require $_SERVER['SCRIPT_FILENAME'];
-    return true;
-}
-
-return false;
+$_SERVER['SCRIPT_FILENAME'] = $raiz . '/index.php';
+$_SERVER['SCRIPT_NAME'] = $prefijo . 'index.php';
+$_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
+require $_SERVER['SCRIPT_FILENAME'];
+return true;

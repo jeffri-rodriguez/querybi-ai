@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalle de consulta | QueryBI AI</title>
+    <link rel="icon" href="../assets/imagenes/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/css/estilos.css">
+    <link rel="stylesheet" href="../assets/css/aplicacion.css">
+    <link rel="stylesheet" href="../assets/css/consultas.css">
+    <script src="../assets/js/principal.js" defer></script>
+</head>
+<body>
+    <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
+    @include('compartido.navegacion')
+
+    <main id="contenido" class="contenido-app">
+        <div class="cabecera-seccion">
+            <h1>Detalle de consulta</h1>
+            <a href="historial.php">Volver al historial</a>
+        </div>
+        @if($guardada)
+            <p class="mensaje" role="status">{!! $fila['estado'] === 'Pendiente'
+                ? 'Pregunta registrada como pendiente.' : 'Pregunta registrada en tu historial.' !!}</p>
+        @endif
+        <section class="tarjeta">
+            <h2>Pregunta registrada</h2>
+            <p id="pregunta-detalle" class="pregunta-registrada">{{ $fila['pregunta_usuario'] }}</p>
+            <div class="dos-columnas">
+                <div><h3>Fuente</h3><p>{{ $fila['fuente'] }}</p></div>
+                <div><h3>Fecha</h3><p>{!! \App\Services\ConsultasService::fecha($fila['fecha_consulta']) !!}</p></div>
+                <div><h3>Tipo</h3><p>{!! $esEjecucion ? 'Consulta de lectura' : ($esEjemplo ? 'Ejemplo preparado' : 'Pregunta propia') !!}</p></div>
+                <div><h3>Estado</h3><p>{{ \App\Services\ConsultasService::etiquetaEstado($fila) }}</p></div>
+                @if($esEjecucion)
+                    <div><h3>Validación</h3><p>{{ $fila['estado_validacion'] }}</p></div>
+                    @if($fila['duracion_ms'] !== null)
+                        <div><h3>Tiempo de procesamiento</h3><p>{!! (int) $fila['duracion_ms'] !!} ms</p></div>
+                    @endif
+                @endif
+            </div>
+            @if($fila['mensaje_error'] && ($esEjecucion || $fila['estado'] === 'Pendiente'))
+                <p class="aviso">{{ $fila['mensaje_error'] }}</p>
+            @elseif($esEjemplo && !$esEjecucion)
+                <p class="aviso">{!! $ejemploDisponible ? 'Este registro corresponde a un ejemplo preparado con datos ficticios.' : 'El ejemplo asociado a este registro ya no está disponible.' !!}</p>
+            @elseif($fila['estado'] === 'Pendiente')
+                <p class="aviso">Tu pregunta quedó pendiente. Revisa las opciones disponibles desde Consultas.</p>
+            @endif
+            <div class="acciones">
+                @if($ejemploDisponible)
+                    <a href="ejemplos.php?consulta={!! $id !!}" class="boton">{!! $esEjecucion ? 'Ver ejecución' : 'Ver ejemplo preparado' !!}</a>
+                @endif
+                <a href="consultas.php" class="boton boton-secundario">Nueva pregunta</a>
+            </div>
+        </section>
+        @if($resultado !== null)
+            <section class="tarjeta espacio-superior">
+                <div class="resumen-resultado">
+                    <h2>Resultado de la consulta</h2>
+                    @if($resultado['filas'])
+                        <form action="reportes.php" method="post">
+                            @csrf
+                            <input type="hidden" name="accion" value="guardar">
+                            <input type="hidden" name="consulta" value="{!! $id !!}">
+                            <button class="boton boton-secundario" type="submit">Guardar reporte</button>
+                        </form>
+                    @endif
+                </div>
+                @if($resultado['filas'])
+                    @if($resultado['truncado'])
+                        <p class="aviso">Se muestran las filas guardadas hasta el límite de la consulta.</p>
+                    @endif
+                    <div class="tabla-contenedor espacio-superior">
+                        <table>
+                            <caption>Filas guardadas</caption>
+                            <thead><tr>
+                                @foreach($resultado['columnas'] as $columna)
+                                    <th scope="col">{{ (string) $columna }}</th>
+                                @endforeach
+                            </tr></thead>
+                            <tbody>
+                                @foreach($resultado['filas'] as $valores)
+                                    <tr>
+                                        @foreach($valores as $celda)
+                                            <td>{{ (string) $celda }}</td>
+                                        @endforeach
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p>La consulta se ejecutó y no devolvió filas.</p>
+                @endif
+                @if($fila['sql_generado'] !== null)
+                    <details class="espacio-superior">
+                        <summary>Ver SQL ejecutado</summary>
+                        <pre class="sql"><code>{{ $fila['sql_generado'] }}</code></pre>
+                    </details>
+                @endif
+            </section>
+        @endif
+    </main>
+    </div>
+
+    <footer class="pie">
+        @include('compartido.pie-marca')
+    </footer>
+</body>
+</html>

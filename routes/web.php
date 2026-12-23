@@ -1,10 +1,48 @@
 <?php
 
+use App\Http\Controllers\AccesoController;
+use App\Http\Controllers\CatalogoController;
+use App\Http\Controllers\ConsultasController;
+use App\Http\Controllers\EsquemaController;
+use App\Http\Controllers\FuentesController;
+use App\Http\Controllers\GestionController;
+use App\Http\Controllers\PanelController;
 use App\Http\Controllers\PublicoController;
+use App\Http\Controllers\ReportesController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', static fn() => redirect()->route('publico.inicio', status: 302));
-Route::get('/presentacion/index.html', [PublicoController::class, 'inicio'])->name('publico.inicio');
-Route::get('/presentacion/paginas/{pagina}.html', [PublicoController::class, 'pagina'])
-    ->whereIn('pagina', ['producto', 'como-funciona', 'nosotros', 'ayuda', 'recuperar-contrasena'])
-    ->name('publico.pagina');
+Route::get('/', static fn () => redirect()->route('publico.inicio', status: 302));
+
+Route::prefix('presentacion')->group(function () {
+    Route::get('index.html', [PublicoController::class, 'inicio'])->name('publico.inicio');
+    Route::get('paginas/{pagina}.html', [PublicoController::class, 'pagina'])
+        ->whereIn('pagina', ['producto', 'como-funciona', 'nosotros', 'ayuda', 'recuperar-contrasena'])->name('publico.pagina');
+
+    Route::match(['get', 'post'], 'acceso/login.php', [AccesoController::class, 'login'])->name('login');
+    Route::post('acceso/salir.php', [AccesoController::class, 'salir'])->name('logout');
+    Route::get('aplicacion/perfil.php', [PanelController::class, 'perfil'])->middleware('rol:superadministrador,administrador,usuario')->name('aplicacion.perfil');
+
+    Route::prefix('aplicacion')->name('aplicacion.')->middleware('rol:administrador,usuario')->group(function () {
+        Route::get('panel.php', [PanelController::class, 'empresarial'])->name('panel');
+        Route::match(['get', 'post'], 'consultas.php', [ConsultasController::class, 'index'])->name('consultas');
+        Route::match(['get', 'post'], 'ejemplos.php', [ConsultasController::class, 'ejemplos'])->name('ejemplos');
+        Route::get('historial.php', [ConsultasController::class, 'historial'])->name('historial');
+        Route::get('detalle-consulta.php', [ConsultasController::class, 'detalle'])->name('detalle');
+        Route::match(['get', 'post'], 'reportes.php', [ReportesController::class, 'index'])->name('reportes');
+    });
+
+    Route::prefix('administracion')->name('administracion.')->middleware('rol:administrador')->group(function () {
+        Route::get('fuentes.php', [FuentesController::class, 'lista'])->name('fuentes');
+        Route::get('detalle-fuente.php', [FuentesController::class, 'detalle'])->name('fuentes.detalle');
+        Route::match(['get', 'post'], 'configurar-fuente.php', [FuentesController::class, 'formulario'])->name('fuentes.formulario');
+        Route::match(['get', 'post'], 'esquema.php', [EsquemaController::class, 'index'])->name('esquema');
+        Route::match(['get', 'post'], 'catalogo-esquema.php', [CatalogoController::class, 'index'])->name('catalogo');
+        Route::match(['get', 'post'], 'usuarios.php', [GestionController::class, 'usuarios'])->name('usuarios');
+    });
+
+    Route::prefix('plataforma')->name('plataforma.')->middleware('rol:superadministrador')->group(function () {
+        Route::get('panel.php', [PanelController::class, 'plataforma'])->name('panel');
+        Route::match(['get', 'post'], 'empresas.php', [GestionController::class, 'empresas'])->name('empresas');
+        Route::match(['get', 'post'], 'administradores.php', [GestionController::class, 'administradores'])->name('administradores');
+    });
+});

@@ -1,10 +1,15 @@
-# Protege los archivos internos al alojar la raíz del repositorio en XAMPP.
 Options -Indexes
+
+<FilesMatch "^\.(env)(\..*)?$">
+    Require all denied
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^(?:app|bootstrap|config|database|resources|routes|storage|vendor|tests|pruebas)(?:/|$) - [F,L,NC]
-    RewriteRule ^(?:\.env(?:\..*)?|\.git(?:/.*)?|composer\.(?:json|lock)|artisan|README\.md|scriptBD_compatible\.sql)$ - [F,L,NC]
+    RewriteRule ^(?:\.[^/]+(?:/.*)?|composer\.(?:json|lock)|artisan|README\.md)$ - [F,L,NC]
     RewriteRule ^presentacion/assets/(.*)$ public/presentacion/assets/$1 [END]
-    RewriteRule ^presentacion/(?:index\.html|paginas/[a-z-]+\.html)$ index.php [END]
+    RewriteRule ^(?:public/)?index\.php$ - [L]
+    RewriteRule ^public(?:/|$) - [L]
+    RewriteRule ^ index.php [END]
 </IfModule>

@@ -24,7 +24,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcesso
 
 
 PROYECTO = Path(__file__).resolve().parents[1]
-ARCHIVO_SQL = PROYECTO / "scriptBD_compatible.sql"
+ARCHIVO_SQL = PROYECTO / "database" / "sql" / "scriptBD_compatible.sql"
 PREFIJO_WEB = "/querybi-ai/"
 APP = "presentacion/aplicacion/"
 ADM = "presentacion/administracion/"
@@ -90,11 +90,6 @@ class Entorno:
         self.web = carpeta / "web"
         self.app = self.web / "querybi-ai"
         self.app.mkdir(parents=True)
-        for nombre in ("presentacion", "logica-negocio", "acceso-datos"):
-            shutil.copytree(
-                PROYECTO / nombre, self.app / nombre,
-                ignore=shutil.ignore_patterns("configuracion.local.php", "lectura.local.php"),
-            )
         shutil.copy2(PROYECTO / "index.php", self.app / "index.php")
         verificar((PROYECTO / "vendor" / "autoload.php").is_file(),
                   "Ejecuta composer install antes de las pruebas.")
@@ -147,7 +142,6 @@ class Entorno:
             dll = php.parent / "ext" / "php_pdo_mysql.dll"
             verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
             php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
-        self.escribir_configuracion("configuracion.local.php", "nombre", "rkhklybi_QueryBI", "root", "")
         clave_app = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
         (self.app / ".env").write_text(
             f'APP_NAME="QueryBI AI"\nAPP_ENV=testing\nAPP_KEY=base64:{clave_app}\nAPP_DEBUG=false\n'
@@ -167,14 +161,6 @@ class Entorno:
             entrada = entrada.encode("utf-8")
         return comando(self.mysql, entrada, self.carpeta).replace("\r\n", "\n")
 
-    def escribir_configuracion(self, archivo, campo_base, base, usuario, clave):
-        valores = f"'host'=>'127.0.0.1','puerto'=>{self.puerto_db},'{campo_base}'=>'{base}',"
-        valores += f"'usuario'=>'{usuario}','clave'=>'{clave}'"
-        (self.app / "acceso-datos" / archivo).write_text(
-            "<?php\nif (!defined('QBI_SERVIDOR')) { http_response_code(403); exit; }\n"
-            f"return [{valores}];\n", encoding="utf-8",
-        )
-
     def configurar_lector(self):
         clave = "Lector-Prueba-" + secrets.token_hex(16)
         lineas = ARCHIVO_SQL.read_text(encoding="utf-8").splitlines()
@@ -182,7 +168,9 @@ class Entorno:
         verificar(len(sentencias) == 5, "El SQL debe incluir la creación del lector y los cuatro permisos.")
         self.sql("\n".join(sentencias).replace("REEMPLAZAR_CLAVE", clave))
         self.sql(f"UPDATE rkhklybi_QueryBI.fuentes_datos SET puerto={self.puerto_db} WHERE id=1;")
-        self.escribir_configuracion("lectura.local.php", "base", "rkhklybi_QueryBI_TiendaDemo", "querybi_lector_demo", clave)
+        with (self.app / ".env").open("a", encoding="utf-8") as entorno:
+            entorno.write(f'TIENDA_DEMO_HOST=127.0.0.1\nTIENDA_DEMO_PORT={self.puerto_db}\n'
+                          f'TIENDA_DEMO_DATABASE=rkhklybi_QueryBI_TiendaDemo\nTIENDA_DEMO_USERNAME=querybi_lector_demo\nTIENDA_DEMO_PASSWORD={clave}\n')
 
 
 class SinRedireccion(HTTPRedirectHandler):
@@ -231,14 +219,18 @@ class Cliente:
 
     def token(self, ruta):
         texto, _, _ = self.pedir(ruta)
-        campo = re.search(r'name="token"\s+value="([a-f0-9]{64})"', texto)
+        campo = re.search(r'name="_token"\s+value="([A-Za-z0-9]{40})"', texto)
         verificar(campo is not None, f"No se encontró el token del formulario en {ruta}.")
         return campo[1]
 
     def enviar(self, ruta, datos, estado=303, contiene=None, token=None, formulario=None):
         token = self.token(formulario or ruta) if token is None else token
-        _, cabeceras, _ = self.pedir(ruta, estado, {"token": token, **datos}, contiene)
-        return cabeceras.get("Location")
+        _, cabeceras, _ = self.pedir(ruta, estado, {"_token": token, **datos}, contiene)
+        ubicacion = cabeceras.get("Location")
+        if ubicacion:
+            ruta = urlsplit(ubicacion)
+            return ruta.path + ("?" + ruta.query if ruta.query else "")
+        return None
 
     def entrar(self, correo, clave, panel=APP + "panel.php"):
         destino = self.enviar(LOGIN, {"correo": correo, "clave": clave})
@@ -289,12 +281,12 @@ def probar(entorno, opciones, casos):
         for pagina in ("producto", "como-funciona", "nosotros", "ayuda", "recuperar-contrasena"):
             visitante.pedir(f"presentacion/paginas/{pagina}.html", contiene='href="../acceso/login.php"')
         visitante.pedir("presentacion/assets/css/estilos.css")
-        for ruta in ("scriptBD_compatible.sql", "README.md", "pruebas/verificar.py", ".env",
+        for ruta in ("database/sql/scriptBD_compatible.sql", "README.md", "pruebas/verificar.py", ".env",
                      "vendor/autoload.php", "resources/views/publico/inicio.blade.php"):
             visitante.pedir(ruta, 403)
         for interno in ("presentacion/compartido/sesion.php", "logica-negocio/consultas.php", "acceso-datos/base-datos.php",
                         "acceso-datos/configuracion.local.php", "acceso-datos/lectura.local.php"):
-            visitante.pedir(interno, 403)
+            visitante.pedir(interno, 404)
         visitante.pedir(APP + "historial.php", 303)
         superadmin.entrar("superadmin@querybi.test", "SuperDemo2026!", PLATAFORMA + "panel.php")
         admin.entrar("admin@tienda.test", "AdminDemo2026!")
@@ -302,7 +294,12 @@ def probar(entorno, opciones, casos):
         nueva_sesion.entrar("usuario@tienda.test", "UsuarioDemo2026!")
         usuario.pedir(ADM + "usuarios.php", 403)
         superadmin.pedir(APP + "consultas.php", 403)
-        return "La subcarpeta publica la portada PHP; los tres roles y los accesos restringidos responden."
+        sesion_cierre = Cliente(entorno.url)
+        sesion_cierre.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        destino = sesion_cierre.enviar("presentacion/acceso/salir.php", {}, formulario=APP + "panel.php")
+        verificar(destino == PREFIJO_WEB + LOGIN, "El cierre de sesión no regresó al ingreso.")
+        sesion_cierre.pedir(APP + "historial.php", 303)
+        return "La portada MVC, los tres roles, el cierre de sesión y los accesos restringidos responden."
 
     caso("ACC-01", "Autenticación y autorización por roles",
          "Abrir la aplicación bajo /querybi-ai/ e ingresar con los tres roles",
@@ -439,7 +436,7 @@ def probar(entorno, opciones, casos):
     def pregunta():
         ruta = APP + "consultas.php"
         datos = {"fuente": 1, "pregunta": "¿Qué pasó con el 5% de las ventas?"}
-        usuario.enviar(ruta, datos, 403, token="token-invalido")
+        usuario.enviar(ruta, datos, 419, token="token-invalido")
         destino = usuario.enviar(ruta, datos)
         consulta_creada["id"] = id_redireccion(destino, "consulta")
         nueva_sesion.pedir(APP + "historial.php?estado=Pendiente", contiene=datos["pregunta"])
@@ -528,19 +525,14 @@ def probar(entorno, opciones, casos):
         vacio = usuario.enviar(ruta, {"fuente": 1, "pregunta": "Total vendido en 2024"}).removeprefix(PREFIJO_WEB)
         usuario.pedir(vacio, contiene="La consulta se ejecutó y no devolvió filas", excluye="Guardar reporte")
 
-        lector = entorno.app / "acceso-datos" / "lectura.local.php"
-        lector_anterior = entorno.app / "servidor" / "lectura.local.php"
-        lector_anterior.parent.mkdir()
-        respaldo_lector = entorno.carpeta / "lector-pausado.php"
-        lector.replace(lector_anterior)
+        archivo_entorno = entorno.app / ".env"
+        respaldo_lector = archivo_entorno.read_text(encoding="utf-8")
         try:
-            anterior = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
-            usuario.pedir(anterior, contiene="Resultado de la consulta")
-            lector_anterior.replace(respaldo_lector)
+            archivo_entorno.write_text(re.sub(r"^TIENDA_DEMO_PASSWORD=.*$", "TIENDA_DEMO_PASSWORD=", respaldo_lector, flags=re.M), encoding="utf-8")
             pendiente = usuario.enviar(ruta, {"fuente": 1, "pregunta": pregunta}).removeprefix(PREFIJO_WEB)
             usuario.pedir(pendiente, contiene="Habilita la conexión de lectura de Tienda Demo", excluye="Guardar reporte")
         finally:
-            (respaldo_lector if respaldo_lector.exists() else lector_anterior).replace(lector)
+            archivo_entorno.write_text(respaldo_lector, encoding="utf-8")
         return "Pregunta compatible completada con CSV. Otras formulaciones, fuentes o falta de lector mantienen el registro pendiente."
 
     caso("CON-02", "Preguntas compatibles, lectura y reporte",
