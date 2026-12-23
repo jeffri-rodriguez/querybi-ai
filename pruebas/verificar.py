@@ -273,17 +273,17 @@ def probar(entorno, opciones, casos):
             "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
         ) == "text", "El instalador no creó la columna de credencial cifrada.")
         columnas_ia = ("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
-                      "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms');")
-        verificar(entorno.sql(columnas_ia) == "3", "El script no creó los metadatos de IA.")
+                      "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms','sql_ejecutado');")
+        verificar(entorno.sql(columnas_ia) == "4", "El script no creó los metadatos de IA y SQL ejecutado.")
         # Simular el esquema anterior y comprobar las migraciones de Laravel.
         entorno.sql("ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
-                    "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms;")
+                    "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms, DROP COLUMN sql_ejecutado;")
         comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
         verificar(entorno.sql(
             "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
         ) == "1", "La migración de Laravel no agregó la credencial cifrada.")
-        verificar(entorno.sql(columnas_ia) == "3", "La migración de Laravel no agregó los metadatos de IA.")
+        verificar(entorno.sql(columnas_ia) == "4", "La migración de Laravel no agregó los metadatos de IA y SQL ejecutado.")
         entorno.configurar_lector()
         return f"17 tablas, migraciones de credenciales e IA, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
@@ -764,49 +764,89 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     def generacion_ia():
         prueba = comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_gemini.php')], cwd=entorno.app)
         verificar("IA-01 | Aprobado" in prueba, "Falló el conector de Gemini con respuestas HTTP simuladas.")
-        # Un metadato desactualizado debe superar el catálogo, pero fallar al preparar SQL en la fuente real.
+        # Metadato inexistente y tabla temporal con suficientes filas para comprobar el límite de ejecución.
         entorno.sql("INSERT INTO rkhklybi_QueryBI.esquema_columnas (fuente_id,tabla_id,nombre_columna,tipo_dato) "
                     "SELECT 1,id,'campo_inexistente','INT' FROM rkhklybi_QueryBI.esquema_tablas WHERE fuente_id=1 AND nombre_tabla='ventas';")
+        valores = ','.join(f"({i}," + ("NULL)" if i == 1 else f"'fila{i}')") for i in range(1, 126))
+        entorno.sql("CREATE TABLE rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia (id INT PRIMARY KEY, etiqueta VARCHAR(20) NULL); "
+            f"INSERT INTO rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia VALUES {valores}; "
+            "GRANT SELECT ON rkhklybi_QueryBI_TiendaDemo.prueba_filas_ia TO 'querybi_lector_demo'@'localhost'; "
+            "INSERT INTO rkhklybi_QueryBI.esquema_tablas (fuente_id,nombre_tabla) VALUES (1,'prueba_filas_ia'); "
+            "INSERT INTO rkhklybi_QueryBI.esquema_columnas (fuente_id,tabla_id,nombre_columna,tipo_dato) "
+            "SELECT 1,id,'id','INT' FROM rkhklybi_QueryBI.esquema_tablas WHERE fuente_id=1 AND nombre_tabla='prueba_filas_ia'; "
+            "INSERT INTO rkhklybi_QueryBI.esquema_columnas (fuente_id,tabla_id,nombre_columna,tipo_dato,permite_nulos) "
+            "SELECT 1,id,'etiqueta','VARCHAR(20)',1 FROM rkhklybi_QueryBI.esquema_tablas WHERE fuente_id=1 AND nombre_tabla='prueba_filas_ia';")
         ids = json.loads(comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_generacion_consulta.php'),
             str(fuente_creada["id"]), str(fuente_creada["id_conectada"])], cwd=entorno.app))
-        verificar(len(ids) == 9 and all(isinstance(i, int) and i > 0 for i in ids), "Faltan consultas generadas en el historial.")
+        verificar(len(ids) == 13 and all(isinstance(i, int) and i > 0 for i in ids), "Faltan consultas generadas en el historial.")
         registros = entorno.sql("SELECT estado,estado_validacion,COALESCE(modelo_ia,''),metodo_ia,"
-            "duracion_generacion_ms IS NOT NULL,fecha_finalizacion IS NOT NULL FROM rkhklybi_QueryBI.historial_consultas "
+            "duracion_generacion_ms IS NOT NULL,fecha_finalizacion IS NOT NULL,sql_ejecutado IS NOT NULL,duracion_ms IS NOT NULL "
+            "FROM rkhklybi_QueryBI.historial_consultas "
             f"WHERE id IN ({','.join(map(str, ids))}) ORDER BY id;").splitlines()
+        completada = "Completada\tValida\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1\t1\t1"
+        rechazada = "Rechazada\tRechazada\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1\t0\t0"
         verificar(registros == [
-            "Pendiente\tValida\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
-            "Rechazada\tNo aplica\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1",
-            "Rechazada\tRechazada\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1",
-            "Error\tNo aplica\tgemini-modelo-prueba\tcontexto_esquema\t1\t1",
-            "Pendiente\tValida\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
-            "Pendiente\tValida\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t0",
-            "Rechazada\tRechazada\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1",
-            "Rechazada\tRechazada\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1",
-            "Rechazada\tNo aplica\t\tcontexto_esquema\t0\t1",
-        ], "Los estados, el modelo, el método o la duración de IA no se guardaron correctamente.")
+            completada,
+            "Rechazada\tNo aplica\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1\t0\t0",
+            rechazada,
+            "Error\tNo aplica\tgemini-modelo-prueba\tcontexto_esquema\t1\t1\t0\t0",
+            completada, completada, rechazada, rechazada,
+            "Sin resultados\tValida\tgemini-modelo-prueba-123\tcontexto_esquema\t1\t1\t1\t1",
+            completada, completada, completada,
+            "Rechazada\tNo aplica\t\tcontexto_esquema\t0\t1\t0\t0",
+        ], f"Los estados o los metadatos de ejecución no se guardaron correctamente: {registros}")
+
+        def resultado(i):
+            columnas, filas, cantidad, truncado = entorno.sql("SELECT columnas,filas,filas_guardadas,truncado FROM "
+                f"rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={ids[i]};").split("\t")
+            return json.loads(columnas), json.loads(filas), int(cantidad), bool(int(truncado))
+
+        columnas, filas, cantidad, truncado = resultado(0)
+        verificar(columnas == ["total"] and Decimal(str(filas[0][0])) == Decimal("2405") and cantidad == 1 and not truncado,
+                  "La consulta de importes no conservó los resultados reales.")
+        verificar(int(resultado(4)[1][0][0]) == 12, "COUNT(*) no recuperó las ventas reales.")
+        verificar(resultado(5)[2] == 3 and sum(Decimal(str(fila[1])) for fila in resultado(5)[1]) == Decimal("2405"),
+                  "La agrupación autorizada por ciudad produjo resultados incorrectos.")
+        verificar(resultado(8) == (["id"], [], 0, False), "La lectura sin filas no conservó las columnas y su estado.")
+        columnas, filas, cantidad, truncado = resultado(9)
+        verificar(columnas == ["id", "etiqueta"] and cantidad == 100 and truncado and filas[0][1] is None
+                  and [int(fila[0]) for fila in filas] == list(range(1, 101)), "No se preservaron el límite de filas, el orden o el valor NULL.")
+        verificar([int(f[0]) for f in resultado(10)[1]] == list(range(11, 16)) and not resultado(10)[3],
+                  "El límite explícito de cinco filas o su desplazamiento cambió.")
+        verificar([int(f[0]) for f in resultado(11)[1]] == list(range(3, 103)) and resultado(11)[3],
+                  "El límite grande no conservó el desplazamiento y la indicación de truncado.")
+        verificar(entorno.sql(f"SELECT sql_ejecutado FROM rkhklybi_QueryBI.historial_consultas WHERE id={ids[11]};").endswith("LIMIT 101 OFFSET 2"),
+                  "No se guardó el SQL limitado exacto.")
         detalle = APP + f"detalle-consulta.php?consulta={ids[0]}"
-        pagina = nueva_sesion.pedir(detalle, contiene="SQL generado por IA", excluye="Guardar reporte")[0]
-        verificar("SELECT SUM(total_importe) AS total FROM ventas" in pagina and "gemini-modelo-prueba-123" in pagina
-                  and "pendiente de ejecución" in pagina, "El detalle no muestra el SQL, el modelo y el estado de validación.")
+        pagina = nueva_sesion.pedir(detalle, contiene="SQL generado por IA")[0]
+        verificar(all(fragmento in pagina for fragmento in ("SELECT SUM(total_importe) AS total FROM ventas", "gemini-modelo-prueba-123", "Resultado de la consulta", "Guardar reporte", "2405")),
+                  "El detalle no muestra el SQL, el modelo, el resultado y la opción de reporte.")
         admin.pedir(detalle, 404)
         otra_empresa.pedir(detalle, 404)
         usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[1]}", contiene="Faltan los costos autorizados.")
         usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[2]}", contiene="Solo se permiten consultas SELECT de lectura", excluye="Guardar reporte")
         usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[3]}", contiene="límite de solicitudes", excluye="clave-exclusiva-de-prueba")
-        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[5]}", contiene="pendiente de ejecución", excluye="Guardar reporte")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[5]}", contiene="Guardar reporte")
         obsoleta = usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[6]}", excluye="Guardar reporte")[0]
         verificar("no existe en la base de datos" in obsoleta or "no tiene permiso de lectura" in obsoleta,
                   "El metadato obsoleto no mostró el rechazo de la base de datos.")
         usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[7]}", contiene="no tiene permiso de lectura", excluye="Guardar reporte")
-        otra_empresa.pedir(APP + f"detalle-consulta.php?consulta={ids[8]}", contiene="no tiene tablas y campos autorizados")
-        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id IN ({','.join(map(str, ids))});") == "0",
-                  "Se ejecutó SQL de IA antes de su validación.")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[8]}", contiene="La consulta se ejecutó y no devolvió filas", excluye="Guardar reporte")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={ids[9]}", contiene="hasta el límite de la consulta")
+        otra_empresa.pedir(APP + f"detalle-consulta.php?consulta={ids[12]}", contiene="no tiene tablas y campos autorizados")
+        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id IN ({','.join(map(str, ids))});") == "7",
+                  "Se guardaron resultados de consultas rechazadas o faltan resultados autorizados.")
+        reporte = id_redireccion(usuario.enviar(APP + "reportes.php", {"accion": "guardar", "consulta": ids[0]}, formulario=detalle), "reporte")
+        _, _, csv_reporte = usuario.pedir(APP + f"reportes.php?descargar={reporte}")
+        filas_csv = list(csv.reader(io.StringIO(csv_reporte.decode("utf-8-sig"))))
+        verificar(filas_csv[0] == ["total"] and Decimal(filas_csv[1][0]) == Decimal("2405"), "El CSV no contiene el resultado de IA persistente.")
+        otra_empresa.pedir(APP + f"reportes.php?descargar={reporte}", 404)
         verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "Una consulta generada modificó los datos de demostración.")
-        return "Gemini simulado: validación estática y preparación nativa, relación autorizada, metadato obsoleto y escritura rechazada; SQL sin ejecutar."
+        return "Gemini simulado: consultas validadas y ejecutadas, resultados reales, NULL, sin filas, límite, CSV y rechazo de escrituras comprobados."
 
-    caso("IA-02", "Generación de SQL desde consultas y persistencia",
-         "Simular respuestas de Gemini desde el controlador, incluyendo una sentencia insegura y errores",
-         "Validar SQL candidato, guardar las trazas y rechazar escrituras o campos inexistentes sin ejecutar.", generacion_ia)
+    caso("IA-02", "Generación, validación y ejecución de SQL con persistencia",
+         "Simular respuestas de Gemini desde el controlador, incluyendo lecturas, sentencias inseguras y errores",
+         "Ejecutar solo SQL autorizado, guardar resultados acotados y rechazar operaciones inseguras.", generacion_ia)
 
     def reintentar_validacion():
         consulta_id = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "
@@ -842,6 +882,66 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("VAL-02", "Validación de consultas pendientes",
          "Validar un SQL anterior sin lector y repetir la validación con la conexión disponible",
          "Conservar el estado pendiente hasta comprobar la fuente y rechazar accesos ajenos.", reintentar_validacion)
+
+    def ejecucion_manual():
+        def registrar(sql):
+            return int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "
+                "(empresa_id,usuario_id,fuente_id,pregunta_usuario,tipo,sql_generado,modelo_ia,metodo_ia,estado_validacion) "
+                f"VALUES (1,3,1,'Consulta validada anteriormente','pregunta','{sql}','gemini-modelo-prueba','contexto_esquema','Valida'); "
+                "SELECT LAST_INSERT_ID();"))
+
+        consulta_id = registrar("SELECT COUNT(id) AS total FROM ventas")
+        ruta = APP + "ejecutar-consulta.php"
+        detalle = APP + f"detalle-consulta.php?consulta={consulta_id}"
+        datos = {"consulta": consulta_id}
+        usuario.pedir(detalle, contiene="Ejecutar consulta")
+        admin.enviar(ruta, datos, 404, formulario=APP + "panel.php")
+        otra_empresa.enviar(ruta, datos, 404, formulario=APP + "panel.php")
+        usuario.enviar(ruta, datos, 419, token="invalido")
+        usuario.enviar(ruta, datos, formulario=detalle)
+        usuario.pedir(detalle, contiene="Resultado guardado")
+        antes = entorno.sql(f"SELECT filas FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={consulta_id};")
+        verificar(int(json.loads(antes)[0][0]) == 12, "La ejecución manual no devolvió el total real.")
+        usuario.enviar(ruta, datos, formulario=APP + "panel.php")
+        verificar(entorno.sql(f"SELECT filas FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={consulta_id};") == antes,
+                  "Una segunda ejecución cambió el resultado guardado.")
+
+        revocada = registrar("SELECT total_importe FROM ventas")
+        campo = int(entorno.sql("SELECT c.id FROM rkhklybi_QueryBI.esquema_columnas c "
+            "JOIN rkhklybi_QueryBI.esquema_tablas t ON t.id=c.tabla_id WHERE t.fuente_id=1 "
+            "AND t.nombre_tabla='ventas' AND c.nombre_columna='total_importe';"))
+        try:
+            entorno.sql(f"UPDATE rkhklybi_QueryBI.esquema_columnas SET habilitada=0 WHERE id={campo};")
+            detalle_revocada = APP + f"detalle-consulta.php?consulta={revocada}"
+            usuario.enviar(ruta, {"consulta": revocada}, formulario=detalle_revocada)
+            usuario.pedir(detalle_revocada, contiene="no está autorizado", excluye="Guardar reporte")
+            verificar(entorno.sql(f"SELECT estado,estado_validacion FROM rkhklybi_QueryBI.historial_consultas WHERE id={revocada};") == "Rechazada\tRechazada",
+                      "Se ejecutó una consulta con permisos revocados después de la validación.")
+            verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={revocada};") == "0",
+                      "Se guardaron resultados de una consulta revocada.")
+        finally:
+            entorno.sql(f"UPDATE rkhklybi_QueryBI.esquema_columnas SET habilitada=1 WHERE id={campo};")
+
+        sin_lector = registrar("SELECT COUNT(id) FROM ventas")
+        detalle_sin_lector = APP + f"detalle-consulta.php?consulta={sin_lector}"
+        archivo_entorno = entorno.app / ".env"
+        respaldo = archivo_entorno.read_text(encoding="utf-8")
+        try:
+            archivo_entorno.write_text(re.sub(r"^TIENDA_DEMO_PASSWORD=.*$", "TIENDA_DEMO_PASSWORD=", respaldo, flags=re.M), encoding="utf-8")
+            usuario.enviar(ruta, {"consulta": sin_lector}, formulario=detalle_sin_lector)
+            usuario.pedir(detalle_sin_lector, contiene="vuelve a validar la consulta", excluye="Guardar reporte")
+            verificar(entorno.sql(f"SELECT estado,estado_validacion FROM rkhklybi_QueryBI.historial_consultas WHERE id={sin_lector};") == "Pendiente\tPendiente",
+                      "La ejecución sin lector no requirió validar nuevamente.")
+        finally:
+            archivo_entorno.write_text(respaldo, encoding="utf-8")
+        usuario.enviar(APP + "validar-consulta.php", {"consulta": sin_lector}, formulario=detalle_sin_lector)
+        usuario.enviar(ruta, {"consulta": sin_lector}, formulario=detalle_sin_lector)
+        usuario.pedir(detalle_sin_lector, contiene="Resultado guardado")
+        return "Ejecución anterior, idempotencia, CSRF, aislamiento, permisos revocados y recuperación de conexión comprobados."
+
+    caso("EJE-01", "Ejecución controlada de consultas validadas",
+         "Ejecutar una consulta previa, repetirla y comprobar cambios de permisos y conexión",
+         "Conservar un solo resultado, volver a validar permisos y rechazar accesos indebidos.", ejecucion_manual)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

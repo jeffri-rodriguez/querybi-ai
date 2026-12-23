@@ -69,7 +69,7 @@ class ReportesController extends Controller
                 $reporte = $this->reportes->abrir($usuario, (int) $listado[0]['id']);
             }
             $idReporte = (int) ($reporte['id'] ?? 0);
-            $unidad = match ($reporte['columnas'][1] ?? '') {
+            $unidad = ($reporte['metodo_ia'] ?? null) !== null ? null : match ($reporte['columnas'][1] ?? '') {
                 'Ventas (S/)' => 'soles', 'Unidades' => 'unidades', default => null,
             };
             return response()->view('aplicacion.reportes', compact('mensaje', 'errorFormulario', 'reporte', 'modo', 'listado', 'idReporte', 'unidad'),

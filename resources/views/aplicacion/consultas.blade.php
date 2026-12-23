@@ -30,7 +30,7 @@
             @endif
             @if($fuentes)
                 @if($iaDisponible)
-                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. La aplicación comprobará los permisos y la sintaxis del SQL. Podrás revisar el resultado de la validación en tu historial.</p>
+                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. La aplicación validará el SQL y realizará la consulta de lectura si está autorizada. Podrás ver y guardar sus resultados desde el historial.</p>
                 @elseif($preguntasDemo)
                     <p>La IA no está configurada. Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
                 @else
@@ -63,7 +63,7 @@
                         <label for="pregunta">¿Qué deseas conocer?</label>
                         <textarea id="pregunta" name="pregunta" minlength="5" maxlength="1000" required>{{ $pregunta }}</textarea>
                     </div>
-                    <button id="guardar-pregunta" class="boton" type="submit">{{ $iaDisponible ? 'Generar consulta SQL' : 'Enviar pregunta' }}</button>
+                    <button id="guardar-pregunta" class="boton" type="submit">{{ $iaDisponible ? 'Consultar datos' : 'Enviar pregunta' }}</button>
                 </form>
             @else
                 <p class="aviso">Tu empresa necesita una fuente habilitada para registrar preguntas.</p>

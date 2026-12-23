@@ -8,7 +8,8 @@ use DomainException;
 class GeneracionConsultaService
 {
     public function __construct(private GeminiSqlService $gemini, private EsquemaService $esquemas,
-        private ConsultasService $consultas, private ValidadorConsultaService $validador) {}
+        private ConsultasService $consultas, private ValidadorConsultaService $validador,
+        private EjecucionConsultaService $ejecucion) {}
 
     public function disponible(): bool
     {
@@ -45,7 +46,11 @@ class GeneracionConsultaService
             $registro = array_replace($registro, $this->validador->validar($usuario, $fuenteId, $registro['sql']));
         }
 
-        // El INSERT vuelve a comprobar la pertenencia y habilitación de la fuente después de la llamada externa.
-        return $this->consultas->guardar($usuario, $fuenteId, $pregunta, ejecucion: $registro);
+        // La consulta se conserva antes de ejecutar. Si la ejecución se interrumpe, puede reanudarse desde el historial.
+        $id = $this->consultas->guardar($usuario, $fuenteId, $pregunta, ejecucion: $registro);
+        if ($id !== null && $registro['validacion'] === 'Valida') {
+            $this->ejecucion->ejecutar($usuario, $id);
+        }
+        return $id;
     }
 }

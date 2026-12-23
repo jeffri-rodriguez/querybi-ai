@@ -39,6 +39,10 @@ $preguntas = [
     '¿Cuánto vendimos por ciudad?' => ['estado' => 'generada', 'sql' => 'SELECT c.ciudad, SUM(v.total_importe) AS total FROM clientes c JOIN ventas v ON c.id = v.cliente_id GROUP BY c.ciudad ORDER BY total DESC', 'motivo' => ''],
     '¿Cuál es el campo obsoleto?' => ['estado' => 'generada', 'sql' => 'SELECT campo_inexistente FROM ventas', 'motivo' => ''],
     '¿En qué ciudades tenemos sucursales?' => ['estado' => 'generada', 'sql' => 'SELECT ciudad FROM sucursales', 'motivo' => ''],
+    '¿Hubo ventas antes de 2000?' => ['estado' => 'generada', 'sql' => "SELECT id FROM ventas WHERE fecha_venta < '2000-01-01'", 'motivo' => ''],
+    'Mostrar todas las filas de prueba' => ['estado' => 'generada', 'sql' => 'SELECT id, etiqueta FROM prueba_filas_ia ORDER BY id', 'motivo' => ''],
+    'Mostrar cinco filas después de las primeras diez' => ['estado' => 'generada', 'sql' => 'SELECT id FROM prueba_filas_ia ORDER BY id LIMIT 5 OFFSET 10', 'motivo' => ''],
+    'Mostrar 200 filas a partir de la tercera' => ['estado' => 'generada', 'sql' => 'SELECT id FROM prueba_filas_ia ORDER BY id LIMIT 200 OFFSET 2', 'motivo' => ''],
 ];
 $llamadas = 0;
 Http::preventStrayRequests();

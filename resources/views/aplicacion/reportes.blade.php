@@ -118,7 +118,7 @@
                             @foreach($reporte['filas'] as $fila)
                                 <tr>
                                     @foreach($fila as $celda)
-                                        <td>{{ (string) $celda }}</td>
+                                        <td>{{ $celda === null ? 'NULL' : (string) $celda }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

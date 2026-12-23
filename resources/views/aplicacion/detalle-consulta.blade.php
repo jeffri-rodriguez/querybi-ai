@@ -21,7 +21,11 @@
         </div>
         @if($guardada)
             <p class="mensaje" role="status">
-                @if($esIA && $fila['estado_validacion'] === 'Valida' && $fila['estado'] === 'Pendiente')
+                @if($esIA && $fila['estado'] === 'Completada')
+                    Consulta ejecutada. Resultado guardado.
+                @elseif($esIA && $fila['estado'] === 'Sin resultados')
+                    Consulta ejecutada sin resultados.
+                @elseif($esIA && $fila['estado_validacion'] === 'Valida' && $fila['estado'] === 'Pendiente')
                     SQL validado y guardado. Pendiente de ejecución.
                 @elseif($esIA && $fila['estado_validacion'] === 'Rechazada')
                     SQL rechazado durante la validación.
@@ -71,6 +75,12 @@
                         <input type="hidden" name="consulta" value="{{ $id }}">
                         <button class="boton" type="submit">Validar SQL</button>
                     </form>
+                @elseif($esIA && $fila['sql_generado'] !== null && $fila['estado'] === 'Pendiente' && $fila['estado_validacion'] === 'Valida')
+                    <form action="ejecutar-consulta.php" method="post">
+                        @csrf
+                        <input type="hidden" name="consulta" value="{{ $id }}">
+                        <button class="boton" type="submit">Ejecutar consulta</button>
+                    </form>
                 @endif
                 @if($ejemploDisponible)
                     <a href="ejemplos.php?consulta={!! $id !!}" class="boton">{!! $esEjecucion ? 'Ver ejecución' : 'Ver ejemplo preparado' !!}</a>
@@ -98,6 +108,7 @@
                     @endif
                 </div>
                 @if($resultado['filas'])
+                    <p class="texto-secundario">{{ count($resultado['filas']) === 1 ? '1 fila guardada.' : count($resultado['filas']) . ' filas guardadas.' }}</p>
                     @if($resultado['truncado'])
                         <p class="aviso">Se muestran las filas guardadas hasta el límite de la consulta.</p>
                     @endif
@@ -113,7 +124,7 @@
                                 @foreach($resultado['filas'] as $valores)
                                     <tr>
                                         @foreach($valores as $celda)
-                                            <td>{{ (string) $celda }}</td>
+                                            <td>{{ $celda === null ? 'NULL' : (string) $celda }}</td>
                                         @endforeach
                                     </tr>
                                 @endforeach
@@ -123,10 +134,16 @@
                 @else
                     <p>La consulta se ejecutó y no devolvió filas.</p>
                 @endif
+                @if($esIA && $fila['sql_generado'] !== null && $fila['sql_ejecutado'] !== $fila['sql_generado'])
+                    <details class="espacio-superior">
+                        <summary>SQL generado por IA</summary>
+                        <pre class="sql"><code>{{ $fila['sql_generado'] }}</code></pre>
+                    </details>
+                @endif
                 @if($fila['sql_generado'] !== null)
                     <details class="espacio-superior">
                         <summary>Ver SQL ejecutado</summary>
-                        <pre class="sql"><code>{{ $fila['sql_generado'] }}</code></pre>
+                        <pre class="sql"><code>{{ $fila['sql_ejecutado'] ?? $fila['sql_generado'] }}</code></pre>
                     </details>
                 @endif
             </section>

@@ -32,6 +32,7 @@ class ReportesService
         }
         return $reporte->getAttributes() + [
             'estado_validacion' => $reporte->consulta->estado_validacion,
+            'metodo_ia' => $reporte->consulta->metodo_ia,
             'fuente' => $reporte->consulta->fuente->nombre_conexion,
         ] + $reporte->consulta->resultado->toArray();
     }

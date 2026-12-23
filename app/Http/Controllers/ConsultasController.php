@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Usuario;
 use App\Services\ConsultasService;
+use App\Services\EjecucionConsultaService;
 use App\Services\FuentesService;
 use App\Services\GeneracionConsultaService;
 use App\Services\LecturaService;
@@ -16,7 +17,7 @@ class ConsultasController extends Controller
 {
     public function __construct(private ConsultasService $consultas, private FuentesService $fuentes,
         private LecturaService $lecturas, private GeneracionConsultaService $generacion,
-        private ValidadorConsultaService $validador) {}
+        private ValidadorConsultaService $validador, private EjecucionConsultaService $ejecucion) {}
 
     public function index(Request $request)
     {
@@ -111,6 +112,22 @@ class ConsultasController extends Controller
             return $this->error($error->getCode(), 'No se pudo validar la consulta', $error->getMessage(), 'presentacion/aplicacion/historial.php');
         } catch (Throwable $error) {
             return $this->fallo($error, 'No se pudo comprobar la consulta.', 'presentacion/aplicacion/historial.php');
+        }
+    }
+
+    public function ejecutar(Request $request)
+    {
+        try {
+            $id = ConsultasService::id($request->input('consulta'));
+            if ($id === null) {
+                throw new DomainException('Abre una consulta desde tu historial.', 400);
+            }
+            $this->ejecucion->ejecutar($request->user(), $id);
+            return redirect()->route('aplicacion.detalle', ['consulta' => $id], 303)->with('consulta_guardada', $id);
+        } catch (DomainException $error) {
+            return $this->error($error->getCode(), 'No se pudo ejecutar la consulta', $error->getMessage(), 'presentacion/aplicacion/historial.php');
+        } catch (Throwable $error) {
+            return $this->fallo($error, 'No se pudo ejecutar o guardar el resultado de la consulta.', 'presentacion/aplicacion/historial.php');
         }
     }
 

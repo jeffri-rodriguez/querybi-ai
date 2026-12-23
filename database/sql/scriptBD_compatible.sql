@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.historial_consultas (
     tipo ENUM('pregunta','ejemplo') NOT NULL DEFAULT 'pregunta',
     ejemplo_clave VARCHAR(32) NULL,
     sql_generado TEXT NULL,
+    sql_ejecutado TEXT NULL,
     modelo_ia VARCHAR(128) NULL,
     metodo_ia VARCHAR(32) NULL,
     duracion_generacion_ms INT UNSIGNED NULL,
@@ -324,6 +325,15 @@ SET @qbi_ddl = IF(EXISTS (
     SELECT 1 FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'duracion_generacion_ms'
 ), 'DO 0', 'ALTER TABLE rkhklybi_QueryBI.historial_consultas ADD COLUMN duracion_generacion_ms INT UNSIGNED NULL AFTER metodo_ia');
+PREPARE qbi_migracion FROM @qbi_ddl;
+EXECUTE qbi_migracion;
+DEALLOCATE PREPARE qbi_migracion;
+
+-- Conservar por separado el SQL generado y el SQL limitado que se ejecuto.
+SET @qbi_ddl = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI' AND TABLE_NAME = 'historial_consultas' AND COLUMN_NAME = 'sql_ejecutado'
+), 'DO 0', 'ALTER TABLE rkhklybi_QueryBI.historial_consultas ADD COLUMN sql_ejecutado TEXT NULL AFTER sql_generado');
 PREPARE qbi_migracion FROM @qbi_ddl;
 EXECUTE qbi_migracion;
 DEALLOCATE PREPARE qbi_migracion;
