@@ -1,0 +1,8 @@
+# Protege los archivos internos al alojar la raíz del repositorio en XAMPP.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?:app|bootstrap|config|database|resources|routes|storage|vendor|tests|pruebas)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:\.env(?:\..*)?|\.git(?:/.*)?|composer\.(?:json|lock)|artisan|README\.md|scriptBD_compatible\.sql)$ - [F,L,NC]
+</IfModule>

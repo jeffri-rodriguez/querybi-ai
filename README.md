@@ -219,7 +219,7 @@ Utilizar el archivo existente:
 acceso-datos/configuracion.local.php
 ```
 
-El archivo incluido en Git sirve como configuración inicial de desarrollo. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor.
+En una instalación nueva, copiar `acceso-datos/configuracion.example.php` a `acceso-datos/configuracion.local.php`. En la copia que ejecutará Apache, usar los datos de acceso a MariaDB de XAMPP. Si se cambió el puerto del módulo **MySQL** del panel, actualizar `puerto` con ese valor. La configuración local se excluye de Git.
 
 La estructura de configuración es la siguiente; sustituir los valores de usuario y contraseña por los de la instalación:
 
@@ -302,6 +302,28 @@ Las URL usan el nombre de carpeta `querybi-ai` y el puerto HTTP 80 de Apache. Si
 4. Ingresar con una cuenta de Tienda Demo y abrir **Ejemplos → Ejecutar en Tienda Demo**.
 
 `lectura.local.php` queda excluido de Git. La plataforma conserva la referencia `tienda_demo` en su base, y PHP resuelve la contraseña en el archivo privado del servidor. Los ejemplos preparados están disponibles con la fuente habilitada mientras se prepara la cuenta lectora.
+
+### 6.8. Base de Laravel para el tercer hito
+
+Se incorpora Laravel 12 a la raíz del repositorio como base de la migración. La versión admite PHP 8.2, incluido en el entorno XAMPP del proyecto. Los módulos PHP anteriores pueden ejecutarse mediante Apache durante la migración gradual.
+
+En una consola situada en la raíz del repositorio, ejecutar `composer install`. En una instalación nueva, crear y generar la clave de `.env`:
+
+```powershell
+Copy-Item .env.example .env
+php artisan key:generate
+```
+
+Comprobar el entorno y las rutas de Laravel:
+
+```powershell
+php artisan about
+php artisan route:list
+```
+
+Configurar `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD` en `.env` con los datos reales de la plataforma. La base la sigue instalando `scriptBD_compatible.sql`, por lo que no es necesario generar las tablas de ejemplo de Laravel. Los modelos `Empresa`, `Usuario` y `FuenteDatos` utilizan los nombres y claves de las tablas existentes.
+
+Para verificar el arranque del framework, ejecutar `php artisan serve` y abrir `http://127.0.0.1:8000/up`. El directorio de publicación de Laravel es `public/`. El archivo `.env` debe conservarse fuera de Git.
 
 ## 7. Cuentas de prueba
 
@@ -772,6 +794,7 @@ No se deben descartar cambios de otro integrante sin revisarlos.
 - Registros de ejecución.
 - Copias comprimidas del proyecto.
 - Configuraciones particulares del editor que no necesite el equipo.
+- Archivos `.env`, `acceso-datos/configuracion.local.php`, `acceso-datos/lectura.local.php` y dependencias de Composer (`vendor/`).
 
 Las cuentas incluidas en este proyecto son exclusivamente de demostración.
 

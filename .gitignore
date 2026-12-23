@@ -31,3 +31,6 @@ Homestead.json
 auth.json
 /servidor/lectura.local.php
 /acceso-datos/lectura.local.php
+/acceso-datos/configuracion.local.php
+/public/hot
+/public/storage
