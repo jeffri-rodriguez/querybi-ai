@@ -198,6 +198,27 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.resultados_consulta (
     CHECK (truncado IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.evaluaciones_ia (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    consulta_id INT UNSIGNED NOT NULL UNIQUE,
+    caso_clave VARCHAR(40) NOT NULL,
+    version_casos VARCHAR(64) NOT NULL,
+    metodo VARCHAR(32) NOT NULL,
+    modelo VARCHAR(128) NOT NULL,
+    version_prompt VARCHAR(16) NOT NULL,
+    sql_valido BOOLEAN NULL,
+    exactitud BOOLEAN NULL,
+    generacion_ms INT UNSIGNED NULL,
+    ejecucion_ms INT UNSIGNED NULL,
+    traza LONGTEXT NOT NULL,
+    creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_evaluaciones_caso_metodo (caso_clave, metodo),
+    CONSTRAINT fk_evaluaciones_consulta FOREIGN KEY (consulta_id) REFERENCES rkhklybi_QueryBI.historial_consultas(id),
+    CHECK (sql_valido IN (0,1)),
+    CHECK (exactitud IN (0,1)),
+    CHECK (JSON_VALID(traza))
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 -- La empresa y el propietario se obtienen mediante la consulta.
 -- La FK hacia resultados impide guardar reportes sin resultado disponible.
 CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.reportes (

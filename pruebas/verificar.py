@@ -300,7 +300,7 @@ def probar(entorno, opciones, casos):
             "SELECT COUNT(*) FROM information_schema.TABLES "
             "WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE';"
         )
-        verificar(cantidad == "18", "La importación no produjo las 18 tablas previstas.")
+        verificar(cantidad == "19", "La importación no produjo las 19 tablas previstas.")
         verificar(entorno.sql(
             "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
@@ -313,7 +313,7 @@ def probar(entorno, opciones, casos):
                       "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms','sql_ejecutado');")
         verificar(entorno.sql(columnas_ia) == "4", "El script no creó los metadatos de IA y SQL ejecutado.")
         # Simular el esquema anterior y comprobar las migraciones de Laravel.
-        entorno.sql("DROP TABLE rkhklybi_QueryBI.tokens_api; ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
+        entorno.sql("DROP TABLE rkhklybi_QueryBI.evaluaciones_ia; DROP TABLE rkhklybi_QueryBI.tokens_api; ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
                     "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms, DROP COLUMN sql_ejecutado;")
         comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
         verificar(entorno.sql(
@@ -323,11 +323,13 @@ def probar(entorno, opciones, casos):
         verificar(entorno.sql(columnas_ia) == "4", "La migración de Laravel no agregó los metadatos de IA y SQL ejecutado.")
         verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='tokens_api';") == "1",
                   "La migración de Laravel no creó la tabla de tokens API.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='evaluaciones_ia';") == "1",
+                  "La migración de Laravel no creó las evaluaciones de IA.")
         entorno.configurar_lector()
-        return f"18 tablas, migraciones de credenciales, IA y API, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+        return f"19 tablas, migraciones de credenciales, IA, API y evaluación, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
     caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
-         "Ambos esquemas, 18 tablas y RUC obligatorio.", instalar)
+         "Ambos esquemas, 19 tablas y RUC obligatorio.", instalar)
     visitante, superadmin, admin, usuario, nueva_sesion, otra_empresa = (
         Cliente(entorno.url) for _ in range(6)
     )
@@ -1174,6 +1176,30 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("API-02", "API REST de consultas y reportes",
          "Consultar fuentes, enviar preguntas, gestionar reportes y reanudar una consulta validada con tokens de los tres roles",
          "Aplicar los permisos y reutilizar la persistencia de la aplicación web.", recursos_api)
+
+    def evaluacion_ia():
+        ruta = ADM + "evaluacion-ia.php"
+        admin.pedir(ruta, contiene="Evaluación de IA")
+        usuario.pedir(ruta, 403)
+        superadmin.pedir(ruta, 403)
+        otra_empresa.pedir(ruta, contiene="requiere la fuente sintética Tienda Demo")
+        ids = json.loads(comando([*entorno.php_cli, str(PROYECTO / 'pruebas' / 'verificar_evaluacion_ia.php')], cwd=entorno.app))
+        verificar(len(ids) == 14, "Faltan evaluaciones almacenadas.")
+        pagina = admin.pedir(ruta + f"?evaluacion={ids[0]}&caso=cantidad_trimestre", contiene="Detalle de la prueba")[0]
+        verificar(all(texto in pagina for texto in ("Zero-shot", "Few-shot", "Contexto de esquema", "Resultado esperado", "Descargar traza JSON", "100.0%")),
+                  "La interfaz no muestra métricas, estrategias y evidencia reproducible.")
+        _, cabeceras, cuerpo = admin.pedir(ruta + f"?descargar={ids[0]}")
+        traza = json.loads(cuerpo)
+        verificar('attachment' in cabeceras.get('Content-Disposition', '') and traza['sql_valido'] and traza['exactitud']
+                  and traza['traza']['solicitud']['payload']['generationConfig']['temperature'] == 0,
+                  "La descarga no contiene la traza y las métricas de la prueba.")
+        otra_empresa.pedir(ruta + f"?evaluacion={ids[0]}", 404)
+        otra_empresa.pedir(ruta + f"?descargar={ids[0]}", 404)
+        usuario.pedir(ruta + f"?descargar={ids[0]}", 403)
+        return "Ocho casos de referencia y las tres estrategias; validez, exactitud, errores, orden, persistencia, resumen y alcance comprobados con Gemini simulado."
+
+    caso("EXP-01", "Evaluación experimental de estrategias SQL", "Comparar resultados con referencias ejecutadas en Tienda Demo",
+         "Conservar métricas y trazas descargables con acceso empresarial restringido.", evaluacion_ia)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

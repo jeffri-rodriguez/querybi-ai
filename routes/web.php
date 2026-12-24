@@ -4,6 +4,7 @@ use App\Http\Controllers\AccesoController;
 use App\Http\Controllers\CatalogoController;
 use App\Http\Controllers\ConsultasController;
 use App\Http\Controllers\EsquemaController;
+use App\Http\Controllers\EvaluacionIaController;
 use App\Http\Controllers\FuentesController;
 use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PanelController;
@@ -34,6 +35,7 @@ Route::prefix('presentacion')->group(function () {
     });
 
     Route::prefix('administracion')->name('administracion.')->middleware('rol:administrador')->group(function () {
+        Route::match(['get', 'post'], 'evaluacion-ia.php', [EvaluacionIaController::class, 'index'])->name('evaluacion');
         Route::get('fuentes.php', [FuentesController::class, 'lista'])->name('fuentes');
         Route::get('detalle-fuente.php', [FuentesController::class, 'detalle'])->name('fuentes.detalle');
         Route::match(['get', 'post'], 'configurar-fuente.php', [FuentesController::class, 'formulario'])->name('fuentes.formulario');

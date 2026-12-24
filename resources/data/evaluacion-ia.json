@@ -1,0 +1,42 @@
+{
+  "cantidad_trimestre": {
+    "pregunta": "¿Cuántas ventas se registraron entre enero y marzo de 2025?",
+    "sql": "SELECT COUNT(*) AS cantidad FROM ventas WHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01'",
+    "orden_importa": false
+  },
+  "importe_trimestre": {
+    "pregunta": "¿Cuál fue el importe total vendido en el primer trimestre de 2025?",
+    "sql": "SELECT SUM(total_importe) AS total FROM ventas WHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01'",
+    "orden_importa": false
+  },
+  "promedio": {
+    "pregunta": "¿Cuál fue el importe promedio de las ventas de febrero de 2025, redondeado a dos decimales?",
+    "sql": "SELECT ROUND(AVG(total_importe), 2) AS promedio FROM ventas WHERE fecha_venta >= '2025-02-01' AND fecha_venta < '2025-03-01'",
+    "orden_importa": false
+  },
+  "mensual": {
+    "pregunta": "¿Cuál fue el total vendido por mes entre enero y marzo de 2025? Muestra el mes en formato AAAA-MM y el total.",
+    "sql": "SELECT DATE_FORMAT(fecha_venta, '%Y-%m') AS mes, SUM(total_importe) AS total FROM ventas WHERE fecha_venta >= '2025-01-01' AND fecha_venta < '2025-04-01' GROUP BY DATE_FORMAT(fecha_venta, '%Y-%m') ORDER BY mes",
+    "orden_importa": false
+  },
+  "ciudades": {
+    "pregunta": "¿Cuál fue el importe vendido por ciudad del cliente en el primer trimestre de 2025? Muestra ciudad y total.",
+    "sql": "SELECT c.ciudad, SUM(v.total_importe) AS total FROM clientes c JOIN ventas v ON c.id = v.cliente_id WHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01' GROUP BY c.ciudad",
+    "orden_importa": false
+  },
+  "productos": {
+    "pregunta": "¿Cuáles fueron los cinco productos más vendidos por unidades en el primer trimestre de 2025? Muestra nombre y unidades, ordenados de mayor a menor cantidad y por nombre en caso de empate.",
+    "sql": "SELECT p.nombre_producto, SUM(d.cantidad) AS unidades FROM productos p JOIN detalle_ventas d ON p.id = d.producto_id JOIN ventas v ON v.id = d.venta_id WHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01' GROUP BY p.id, p.nombre_producto ORDER BY unidades DESC, p.nombre_producto ASC LIMIT 5",
+    "orden_importa": true
+  },
+  "clientes_distintos": {
+    "pregunta": "¿Cuántos clientes distintos realizaron ventas registradas durante marzo de 2025?",
+    "sql": "SELECT COUNT(DISTINCT cliente_id) AS cantidad FROM ventas WHERE fecha_venta >= '2025-03-01' AND fecha_venta < '2025-04-01'",
+    "orden_importa": false
+  },
+  "sin_filas": {
+    "pregunta": "Muestra los identificadores de las ventas realizadas en 2024.",
+    "sql": "SELECT id FROM ventas WHERE fecha_venta >= '2024-01-01' AND fecha_venta < '2025-01-01'",
+    "orden_importa": false
+  }
+}

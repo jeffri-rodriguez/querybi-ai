@@ -37,6 +37,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
 | Ejecución SQL y resultados | Ejecución controlada del SQL autorizado, resultados persistentes y reportes CSV |
 | Visualizaciones de resultados | Indicadores numéricos, gráficos de barras y líneas, selección de medida y categoría |
+| Evaluación experimental de IA | Comparación de zero-shot, few-shot y contexto de esquema con métricas y trazas reproducibles |
 | API REST/JSON | Autenticación Bearer, roles y recursos de consulta, fuentes, resultados, reportes y paneles |
 
 La migración MVC conserva los módulos y los datos existentes. La generación, validación y ejecución dinámica de SQL mediante IA están integradas. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
@@ -87,7 +88,7 @@ Desde Empresas y Administradores, puede registrar y editar organizaciones y cuen
 
 ### Administrador de empresa
 
-Accede al panel empresarial, Consultas, Ejemplos, Historial, Reportes, Fuentes de datos, Esquema y permisos, Usuarios, Mi perfil y Ayuda.
+Accede al panel empresarial, Consultas, Ejemplos, Historial, Reportes, Fuentes de datos, Esquema y permisos, Usuarios, Evaluación de IA, Mi perfil y Ayuda.
 
 Las fuentes y las cuentas de Usuario se gestionan con persistencia y separación por empresa. El servidor toma la empresa de la sesión al registrar un usuario.
 
@@ -109,6 +110,7 @@ Accede al panel empresarial, Consultas, Ejemplos, Historial, Reportes, Mi perfil
 | Fuentes de datos | No | Sí | No |
 | Esquema y permisos | No | Sí | No |
 | Usuarios de empresa | No | Sí | No |
+| Evaluación de IA (Tienda Demo) | No | Sí | No |
 | Mi perfil | Sí | Sí | Sí |
 
 Las páginas públicas también están disponibles sin sesión. El rol de la cuenta autenticada se obtiene desde MariaDB, no desde un selector del formulario de ingreso ni desde `localStorage`.
@@ -162,7 +164,7 @@ Las URLs del avance anterior permanecen disponibles como rutas de Laravel para c
 
 #### Instalación nueva
 
-El script crea `rkhklybi_QueryBI` con diez tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+El script crea `rkhklybi_QueryBI` con once tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
 
 Si una instalación ya tiene datos bajo nombres de bases distintos, exportar ambas bases y migrar los datos que se quieran conservar antes de apuntar la aplicación a los esquemas nuevos.
 
@@ -187,7 +189,7 @@ Si una instalación ya tiene datos bajo nombres de bases distintos, exportar amb
 | `rkhklybi_QueryBI` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
 | `rkhklybi_QueryBI_TiendaDemo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
-La plataforma contiene diez tablas:
+La plataforma contiene once tablas:
 
 - `empresas`
 - `usuarios`
@@ -198,6 +200,7 @@ La plataforma contiene diez tablas:
 - `esquema_relaciones`
 - `historial_consultas`
 - `resultados_consulta`
+- `evaluaciones_ia`
 - `reportes`
 
 La tienda contiene ocho tablas:
@@ -248,7 +251,7 @@ CACHE_STORE=file
 
 Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes los metadatos de generación de IA y SQL ejecutado del historial y la tabla `tokens_api`.
+La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes los metadatos de generación de IA y SQL ejecutado del historial y las tablas `tokens_api` y `evaluaciones_ia`.
 
 Conservar el valor de `APP_KEY` de la instalación. Laravel lo utiliza para cifrar y recuperar las credenciales de fuentes.
 
@@ -514,6 +517,18 @@ El cambio de contraseña y la recuperación por correo están pendientes
 de integración. La página de recuperación explica esta limitación
 y permite volver al ingreso o consultar la ayuda.
 
+### 8.13. Evaluación de IA
+
+El administrador de Tienda Demo puede abrir **Administración > Evaluación de IA**, elegir un caso de referencia y ejecutar uno de los tres métodos de Gemini. Los ocho casos predefinidos incluyen filtros temporales, conteos, agregaciones, relaciones, clasificación y un resultado vacío.
+
+- **Zero-shot:** pregunta y motor de base de datos, sin catálogo ni ejemplos.
+- **Few-shot:** pregunta, motor y tres ejemplos de un catálogo ficticio independiente.
+- **Contexto de esquema:** pregunta y catálogo autorizado de la fuente, estrategia empleada en Consultas y API REST.
+
+Todas las estrategias utilizan la misma configuración de generación, validación de permisos y ejecución en solo lectura. La referencia se calcula localmente antes de llamar a Gemini; se compara el número de columnas y las filas por posición de columna, normalizando los valores numéricos, conservando duplicados y respetando el orden en los casos que lo solicitan. Una respuesta truncada se considera incorrecta. La validez indica si el SQL supera la comprobación del catálogo autorizado y su preparación nativa. Los rechazos cuentan como pruebas sin acierto; los fallos de disponibilidad sin SQL válido o resultado se registran como no evaluables. La interfaz muestra los denominadores, los tiempos de generación y ejecución medidos y el número de casos por estrategia y versión.
+
+Cada prueba conserva una copia de la pregunta, el SQL de referencia, el resultado esperado, el SQL generado y ejecutado, el estado, el resultado obtenido, la configuración y solicitud de Gemini, las versiones y las métricas. La traza JSON se descarga desde el detalle. Las credenciales y los resultados de referencia no se envían a Gemini. El conjunto de casos se identifica por su huella SHA-256 y las pruebas se limitan al lector configurado para la fuente sintética precargada. Para una comparación experimental, ejecutar los mismos casos con cada método, utilizando la misma versión del modelo y repetir las pruebas según el diseño de investigación.
+
 ## API REST/JSON
 
 La API se encuentra en `/api/v1` (en XAMPP, `http://localhost/querybi-ai/api/v1`). El acceso utiliza tokens Bearer individuales, válidos durante 24 horas, emitidos mediante las mismas credenciales que la web. Se almacena únicamente su huella SHA-256 y pueden revocarse al cerrar sesión. Inicia sesión mediante HTTPS al desplegar el servicio. Los cuerpos POST y PATCH deben ser JSON.
@@ -665,7 +680,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 
 La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-Para completar el producto final del curso quedan el despliegue reproducible, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
+Para completar el producto final del curso quedan el despliegue reproducible, la realización del estudio experimental mediante el módulo de evaluación de IA y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
 
 ## 12. Trabajo con Git y GitHub
 

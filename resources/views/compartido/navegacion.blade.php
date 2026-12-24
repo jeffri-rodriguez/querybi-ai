@@ -26,7 +26,8 @@ if ($cuenta['rol'] === 'administrador') {
     $grupos['Administración'] = [
         ['presentacion/administracion/fuentes.php', 'Fuentes de datos'],
         ['presentacion/administracion/esquema.php', 'Esquema y permisos'],
-        ['presentacion/administracion/usuarios.php', 'Usuarios']
+        ['presentacion/administracion/usuarios.php', 'Usuarios'],
+        ['presentacion/administracion/evaluacion-ia.php', 'Evaluación de IA']
     ];
 }
 
