@@ -6,9 +6,8 @@ use App\Models\Usuario;
 use App\Services\ConsultasService;
 use App\Services\EjecucionConsultaService;
 use App\Services\FuentesService;
-use App\Services\GeneracionConsultaService;
+use App\Services\FlujoConsultaService;
 use App\Services\LecturaService;
-use App\Services\ValidadorConsultaService;
 use DomainException;
 use Illuminate\Http\Request;
 use Throwable;
@@ -16,8 +15,8 @@ use Throwable;
 class ConsultasController extends Controller
 {
     public function __construct(private ConsultasService $consultas, private FuentesService $fuentes,
-        private LecturaService $lecturas, private GeneracionConsultaService $generacion,
-        private ValidadorConsultaService $validador, private EjecucionConsultaService $ejecucion) {}
+        private LecturaService $lecturas, private FlujoConsultaService $flujo,
+        private EjecucionConsultaService $ejecucion) {}
 
     public function index(Request $request)
     {
@@ -25,7 +24,7 @@ class ConsultasController extends Controller
         try {
             $fuentes = array_column(array_filter($this->fuentes->contexto($usuario), fn (array $fuente) => $fuente['habilitada']), null, 'id');
             $preguntasDemo = isset($fuentes[ConsultasService::FUENTE_EJEMPLOS]) ? $this->lecturas->preguntasDisponibles() : [];
-            $iaDisponible = $this->generacion->disponible();
+            $iaDisponible = $this->flujo->iaDisponible();
             $pregunta = '';
             $fuenteId = count($fuentes) === 1 ? (int) array_key_first($fuentes) : null;
             $error = '';
@@ -37,13 +36,7 @@ class ConsultasController extends Controller
                 } elseif ($fuenteId === null || !isset($fuentes[$fuenteId])) {
                     $error = 'Selecciona una fuente habilitada de tu empresa.';
                 } else {
-                    if ($iaDisponible) {
-                        $id = $this->generacion->registrar($usuario, $fuenteId, $pregunta);
-                    } else {
-                        $consulta = $fuenteId === ConsultasService::FUENTE_EJEMPLOS ? $this->lecturas->reconocer($pregunta, $preguntasDemo) : null;
-                        $id = $consulta === null ? $this->consultas->guardar($usuario, $fuenteId, $pregunta)
-                            : $this->lecturas->ejecutar($usuario, $consulta, $pregunta);
-                    }
+                    $id = $this->flujo->registrar($usuario, $fuenteId, $pregunta);
                     if ($id !== null) {
                         $request->session()->flash('consulta_guardada', $id);
                         return redirect()->route('aplicacion.detalle', ['consulta' => $id], 303);
@@ -65,7 +58,7 @@ class ConsultasController extends Controller
 
     public function historial(Request $request)
     {
-        $estados = ['Todos', 'Pendiente', 'Completada', 'Sin resultados', 'Rechazada', 'Error', 'Ejemplo listo', 'Ejemplo sin resultados'];
+        $estados = ConsultasService::ESTADOS_HISTORIAL;
         $buscar = $this->texto($request->query('buscar', ''));
         $estado = $request->query('estado', 'Todos');
         $pagina = ConsultasService::id($request->query('pagina', '1'));
@@ -89,24 +82,18 @@ class ConsultasController extends Controller
         if ($id === null) {
             throw new DomainException('Abre una consulta desde tu historial.', 400);
         }
-        return $this->consultas->buscar($usuario, $id)
-            ?? throw new DomainException('La consulta solicitada no está disponible en tu historial.', 404);
+        return $this->flujo->abrir($usuario, $id);
     }
 
     public function validar(Request $request)
     {
         try {
             $usuario = $request->user();
-            $fila = $this->abrir($usuario, $request->input('consulta'));
-            if ($fila['metodo_ia'] === null || $fila['sql_generado'] === null
-                || $fila['estado'] !== 'Pendiente' || $fila['estado_validacion'] !== 'Pendiente') {
-                throw new DomainException('Esta consulta no tiene una validación de IA pendiente.', 409);
+            $id = ConsultasService::id($request->input('consulta'));
+            if ($id === null) {
+                throw new DomainException('Abre una consulta desde tu historial.', 400);
             }
-            $id = (int) $fila['id'];
-            $validacion = $this->validador->validar($usuario, (int) $fila['fuente_id'], $fila['sql_generado']);
-            if (!$this->consultas->actualizarValidacion($usuario, $id, $fila['sql_generado'], $validacion)) {
-                throw new DomainException('La consulta cambió durante la validación. Vuelve a abrir su detalle.', 409);
-            }
+            $this->flujo->validarPendiente($usuario, $id);
             return redirect()->route('aplicacion.detalle', ['consulta' => $id], 303)->with('consulta_guardada', $id);
         } catch (DomainException $error) {
             return $this->error($error->getCode(), 'No se pudo validar la consulta', $error->getMessage(), 'presentacion/aplicacion/historial.php');

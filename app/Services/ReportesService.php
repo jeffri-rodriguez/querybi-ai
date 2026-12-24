@@ -65,9 +65,14 @@ class ReportesService
 
     public function editar(Usuario $usuario, int $id, string $titulo, string $descripcion): void
     {
+        $this->actualizar($usuario, $id, ['titulo' => $titulo, 'descripcion' => $descripcion === '' ? null : $descripcion]);
+    }
+
+    public function actualizar(Usuario $usuario, int $id, array $datos): void
+    {
         $reporte = $this->alcance($usuario)->find($id);
         if (!$reporte) throw new DomainException('El reporte solicitado no está disponible en tu cuenta.', 404);
-        $reporte->update(['titulo' => $titulo, 'descripcion' => $descripcion === '' ? null : $descripcion]);
+        $reporte->update(array_intersect_key($datos, ['titulo' => true, 'descripcion' => true]));
     }
 
     public function eliminar(Usuario $usuario, int $id): void

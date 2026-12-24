@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import time
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler, Request
 
 
@@ -1080,6 +1080,100 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("API-01", "Autenticación REST y ciclo de vida de tokens",
          "Solicitar tokens, acceder al perfil, revocar, expirar y superar el límite de intentos",
          "Autenticar con Bearer y responder JSON sin mostrar credenciales ni permitir tokens inválidos.", acceso_api)
+
+    def recursos_api():
+        # La cookie de una sesión web no concede acceso en la API sin Bearer.
+        usuario.pedir("api/v1/auth/perfil", 401, contiene="token de acceso")
+        consumidor, administrador, externo, plataforma = (ClienteApi(entorno.url) for _ in range(4))
+        consumidor.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        administrador.entrar("admin@tienda.test", "AdminDemo2026!")
+        externo.entrar("admin@empresa.test", "Cuenta-Prueba-2026!")
+        plataforma.entrar("superadmin@querybi.test", "SuperDemo2026!")
+        fuentes, _ = consumidor.pedir("fuentes")
+        verificar(fuentes["datos"] == [{"id": 1, "nombre": "Tienda Demo", "habilitada": True}], "La API expuso fuentes de otra empresa o datos de conexión.")
+        consumidor.pedir("fuentes/1/esquema", 403)
+        esquema, _ = administrador.pedir("fuentes/1/esquema")
+        verificar(set(esquema["datos"]) == {"motor", "tablas", "relaciones"} and esquema["datos"]["tablas"],
+                  "El administrador no recibió el esquema autorizado.")
+        externo.pedir("fuentes/1/esquema", 404)
+        otra_lista, _ = externo.pedir("fuentes")
+        verificar(all(f["id"] != 1 for f in otra_lista["datos"]), "El catálogo REST mezcló empresas.")
+        plataforma.pedir("fuentes", 403)
+        plataforma.pedir("consultas", 403)
+        plataforma.pedir("plataforma/indicadores")
+        consumidor.pedir("plataforma/indicadores", 403)
+        consumidor.pedir("panel")
+
+        consumidor.pedir("consultas", 422, metodo="POST", datos={"fuente_id": 1, "pregunta": "x"})
+        consumidor.pedir("consultas", 422, metodo="POST", datos={"fuente_id": fuente_creada["id"], "pregunta": "¿Cuántas ventas hubo?"})
+        pregunta = "Ventas mensuales del primer trimestre de 2025"
+        consulta, cabeceras = consumidor.pedir("consultas", 201, metodo="POST", datos={"fuente_id": 1, "pregunta": pregunta,
+            "sql_generado": "DROP TABLE ventas", "usuario_id": 1, "empresa_id": 999})
+        detalle = consulta["datos"]
+        id_consulta = detalle["id"]
+        verificar(cabeceras.get("Location", "").endswith(f"/api/v1/consultas/{id_consulta}"), "El registro REST no devolvió su ubicación.")
+        verificar(detalle["estado"] == "Completada" and detalle["usuario_id"] == 3 and detalle["empresa_id"] == 1,
+                  "La API no reutilizó el flujo de lectura o aceptó un propietario enviado por el cliente.")
+        verificar(detalle["resultado"]["columnas"] == ["Mes", "Ventas (S/)"] and [Decimal(str(f[1])) for f in detalle["resultado"]["filas"]] == [347, 844, 1214],
+                  "La API no devolvió las filas persistentes.")
+        verificar("DROP TABLE" not in detalle["sql_generado"], "La API aceptó SQL arbitrario del cliente.")
+        consumidor.pedir(f"consultas/{id_consulta}")
+        resultado, _ = consumidor.pedir(f"consultas/{id_consulta}/resultado")
+        verificar(resultado["datos"] == detalle["resultado"], "El endpoint de resultados cambió las filas.")
+        for cliente in (administrador, externo):
+            cliente.pedir(f"consultas/{id_consulta}", 404)
+            cliente.pedir(f"consultas/{id_consulta}/resultado", 404)
+            cliente.pedir(f"consultas/{id_consulta}/ejecutar", 404, metodo="POST")
+        consumidor.pedir("consultas?estado=desconocido", 422)
+        historial, _ = consumidor.pedir("consultas?estado=Completada&buscar=" + quote(pregunta))
+        verificar(any(c["id"] == id_consulta for c in historial["datos"]["consultas"]), "La consulta REST no aparece en el historial filtrado.")
+        usuario.pedir(APP + f"detalle-consulta.php?consulta={id_consulta}", contiene="Guardar reporte")
+        consumidor.pedir(f"consultas/{id_consulta}/validar", 409, metodo="POST")
+
+        reporte, _ = consumidor.pedir("reportes", metodo="POST", datos={"consulta_id": id_consulta})
+        id_reporte = reporte["datos"]["id"]
+        duplicado, _ = consumidor.pedir("reportes", metodo="POST", datos={"consulta_id": id_consulta})
+        verificar(duplicado["datos"]["id"] == id_reporte, "La creación REST duplicó un reporte.")
+        consumidor.pedir("reportes")
+        consumidor.pedir(f"reportes/{id_reporte}")
+        consumidor.pedir(f"reportes/{id_reporte}", 422, metodo="PATCH", datos={"titulo": "x"})
+        consumidor.pedir(f"reportes/{id_reporte}", metodo="PATCH", datos={"descripcion": "Prueba REST"})
+        editado, _ = consumidor.pedir(f"reportes/{id_reporte}", metodo="PATCH", datos={"titulo": "Reporte REST"})
+        verificar(editado["datos"]["titulo"] == "Reporte REST" and editado["datos"]["descripcion"] == "Prueba REST", "PATCH no conservó el campo no modificado.")
+        usuario.pedir(APP + f"reportes.php?reporte={id_reporte}", contiene="Reporte REST")
+        externo.pedir(f"reportes/{id_reporte}", 404)
+        externo.pedir(f"reportes/{id_reporte}", 404, metodo="DELETE")
+        administrador.pedir("reportes", 404, metodo="POST", datos={"consulta_id": id_consulta})
+        consumidor.pedir(f"reportes/{id_reporte}", 204, metodo="DELETE")
+        consumidor.pedir(f"reportes/{id_reporte}", 404)
+        consumidor.pedir(f"consultas/{id_consulta}/resultado")
+
+        # Una consulta de IA anterior puede validarse y ejecutarse a través de los mismos servicios.
+        pendiente = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "
+            "(empresa_id,usuario_id,fuente_id,pregunta_usuario,tipo,sql_generado,modelo_ia,metodo_ia) "
+            "VALUES (1,3,1,'Conteo para API','pregunta','SELECT COUNT(*) AS total FROM ventas','modelo-prueba','contexto_esquema'); SELECT LAST_INSERT_ID();"))
+        consumidor.pedir(f"consultas/{pendiente}/ejecutar", 409, metodo="POST")
+        validada, _ = consumidor.pedir(f"consultas/{pendiente}/validar", metodo="POST")
+        verificar(validada["datos"]["estado_validacion"] == "Valida", "La validación REST no reutilizó el esquema autorizado.")
+        ejecutada, _ = consumidor.pedir(f"consultas/{pendiente}/ejecutar", metodo="POST")
+        verificar(ejecutada["datos"]["estado"] == "Completada" and int(ejecutada["datos"]["resultado"]["filas"][0][0]) == 12,
+                  "La ejecución REST no devolvió la lectura validada.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM rkhklybi_QueryBI_TiendaDemo.ventas;") == "12", "La API permitió modificar los datos de demostración.")
+        editar_usuario = ADM + "usuarios.php?accion=editar&id=3"
+        cuenta = {"nombre": "Usuario Demo", "correo": "usuario@tienda.test"}
+        admin.enviar(editar_usuario, cuenta)
+        try:
+            consumidor.pedir("auth/perfil", 401)
+        finally:
+            admin.enviar(editar_usuario, {**cuenta, "activo": "1"})
+        consumidor.pedir("auth/perfil", 401)
+        for cliente in (administrador, externo, plataforma):
+            cliente.pedir("auth/logout", 204, metodo="POST")
+        return "Fuentes por empresa, roles, consultas, validación, ejecución, reportes CRUD, persistencia compartida y rechazo de accesos comprobados."
+
+    caso("API-02", "API REST de consultas y reportes",
+         "Consultar fuentes, enviar preguntas, gestionar reportes y reanudar una consulta validada con tokens de los tres roles",
+         "Aplicar los permisos y reutilizar la persistencia de la aplicación web.", recursos_api)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

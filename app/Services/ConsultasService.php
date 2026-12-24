@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class ConsultasService
 {
     public const FUENTE_EJEMPLOS = 1;
+    public const ESTADOS_HISTORIAL = ['Todos', 'Pendiente', 'Completada', 'Sin resultados', 'Rechazada', 'Error', 'Ejemplo listo', 'Ejemplo sin resultados'];
 
     public static function id(mixed $valor): ?int
     {

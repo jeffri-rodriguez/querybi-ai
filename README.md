@@ -37,6 +37,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
 | Ejecución SQL y resultados | Ejecución controlada del SQL autorizado, resultados persistentes y reportes CSV |
 | Visualizaciones de resultados | Indicadores numéricos, gráficos de barras y líneas, selección de medida y categoría |
+| API REST/JSON | Autenticación Bearer, roles y recursos de consulta, fuentes, resultados, reportes y paneles |
 
 La migración MVC conserva los módulos y los datos existentes. La generación, validación y ejecución dinámica de SQL mediante IA están integradas. La entrega completa del hito debe incluir además el informe, el diseño de datos y las evidencias exigidas por el curso.
 
@@ -513,6 +514,30 @@ El cambio de contraseña y la recuperación por correo están pendientes
 de integración. La página de recuperación explica esta limitación
 y permite volver al ingreso o consultar la ayuda.
 
+## API REST/JSON
+
+La API se encuentra en `/api/v1` (en XAMPP, `http://localhost/querybi-ai/api/v1`). El acceso utiliza tokens Bearer individuales, válidos durante 24 horas, emitidos mediante las mismas credenciales que la web. Se almacena únicamente su huella SHA-256 y pueden revocarse al cerrar sesión. Inicia sesión mediante HTTPS al desplegar el servicio. Los cuerpos POST y PATCH deben ser JSON.
+
+| Método | Ruta relativa a `/api/v1` | Acceso |
+|---|---|---|
+| POST | `/auth/login` | Credenciales `correo`, `clave` |
+| GET | `/auth/perfil` | Cuenta autenticada |
+| POST | `/auth/logout` | Revoca el token actual |
+| GET | `/panel` | Administrador y usuario, indicadores propios |
+| GET | `/fuentes` | Administrador y usuario, fuentes habilitadas de su empresa |
+| GET | `/fuentes/{id}/esquema` | Administrador de la fuente, esquema autorizado |
+| GET | `/consultas` | Historial propio, filtros `buscar`, `estado` y `pagina` |
+| POST | `/consultas` | `fuente_id`, `pregunta`; utiliza el mismo flujo de Gemini/lectura de la web |
+| GET | `/consultas/{id}` | Consulta propia y resultado si existe |
+| GET | `/consultas/{id}/resultado` | Resultado persistido de la consulta propia |
+| POST | `/consultas/{id}/validar` | Reintenta una validación de IA pendiente |
+| POST | `/consultas/{id}/ejecutar` | Ejecuta una consulta propia validada y pendiente |
+| GET, POST | `/reportes` | Lista reportes propios; POST guarda mediante `consulta_id` |
+| GET, PATCH, DELETE | `/reportes/{id}` | Consulta, edita `titulo` o `descripcion`, o elimina un reporte propio |
+| GET | `/plataforma/indicadores` | Superadministrador |
+
+Las respuestas correctas devuelven un objeto JSON con `datos`. Las solicitudes fallidas incluyen `mensaje` y, cuando hay errores de validación, `errores`. Utiliza `Authorization: Bearer TOKEN` después del login. El token se devuelve al iniciar sesión y debe conservarse de forma privada. Las consultas creadas devuelven HTTP 201 y su ubicación; las eliminaciones y el cierre de sesión devuelven 204. Los errores habituales son 401 (token inválido), 403 (rol sin permiso), 404 (recurso ajeno o inexistente), 409 (estado incompatible), 422 (datos inválidos) y 429 (límite de solicitudes).
+
 ## 9. Datos locales y restablecimiento
 
 Los registros de demostración se guardan utilizando claves separadas por el identificador de la cuenta.
@@ -640,7 +665,7 @@ Las evidencias deben proceder de la ejecución real. Identificar el alcance de l
 
 La migración se inició creando un proyecto Laravel 12 nuevo con `composer create-project laravel/laravel querybi-ai "12.*"`. Los módulos del avance anterior se trasladaron a los controladores, modelos Eloquent, middleware, servicios y vistas Blade del proyecto nuevo. Se conserva la base de datos de plataforma y la tienda de demostración.
 
-Para completar el producto final del curso quedan la API REST, el despliegue reproducible, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
+Para completar el producto final del curso quedan el despliegue reproducible, la evaluación experimental y la documentación final. La pantalla Ejemplos mantiene el catálogo predefinido de Tienda Demo.
 
 ## 12. Trabajo con Git y GitHub
 
