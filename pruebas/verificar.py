@@ -1201,6 +1201,58 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("EXP-01", "Evaluación experimental de estrategias SQL", "Comparar resultados con referencias ejecutadas en Tienda Demo",
          "Conservar métricas y trazas descargables con acceso empresarial restringido.", evaluacion_ia)
 
+    def perfil_cuenta():
+        ruta = APP + "perfil.php"
+        visitante.pedir(ruta, 303)
+        for cliente in (superadmin, admin, usuario):
+            cliente.pedir(ruta, contiene="Cambiar contraseña")
+
+        correo_anterior = "usuario@empresa.test"
+        correo_nuevo = "cuenta-editada@empresa.test"
+        clave_anterior = "Usuario-Prueba-2026!"
+        clave_nueva = "  Clave-Nueva-2026!  "
+        persona, otra_sesion = Cliente(entorno.url), Cliente(entorno.url)
+        persona.entrar(correo_anterior, clave_anterior)
+        otra_sesion.entrar(correo_anterior, clave_anterior)
+        api = ClienteApi(entorno.url)
+        api.entrar(correo_anterior, clave_anterior)
+        datos = {"accion": "perfil", "nombre": "Nombre Persistente", "correo": correo_anterior, "rol": "superadministrador", "empresa_id": "1"}
+        persona.enviar(ruta, datos, 419, token="incorrecto")
+        persona.enviar(ruta, datos)
+        otra_sesion.pedir(ruta, contiene=datos["nombre"])
+        verificar(api.pedir("auth/perfil")[0]["datos"]["nombre"] == datos["nombre"], "El nombre no se persistió en la cuenta.")
+        verificar(entorno.sql("SELECT rol, empresa_id FROM rkhklybi_QueryBI.usuarios WHERE email='usuario@empresa.test';").startswith("usuario\t"),
+                  "El perfil alteró el rol de la cuenta.")
+        datos["correo"] = correo_nuevo
+        persona.enviar(ruta, datos, 422, "contraseña actual no es correcta")
+        datos["clave_actual"] = clave_anterior
+        persona.enviar(ruta, {**datos, "correo": "admin@tienda.test"}, 422, "asociado a otra cuenta")
+        persona.enviar(ruta, datos)
+        persona.pedir(ruta, contiene=correo_nuevo, excluye=clave_anterior)
+        otra_sesion.pedir(ruta, 303)
+        api.pedir("auth/perfil", 401)
+        Cliente(entorno.url).enviar(LOGIN, {"correo": correo_anterior, "clave": clave_anterior}, 200, "No se pudo iniciar sesión")
+        otra_sesion.entrar(correo_nuevo, clave_anterior)
+        api.entrar(correo_nuevo, clave_anterior)
+        datos_clave = {"accion": "clave", "clave_actual": "incorrecta", "clave_nueva": clave_nueva, "clave_confirmacion": clave_nueva}
+        persona.enviar(ruta, datos_clave, 422, "contraseña actual no es correcta")
+        datos_clave["clave_actual"] = clave_anterior
+        persona.enviar(ruta, {**datos_clave, "clave_confirmacion": "diferente"}, 422, "confirmación deben coincidir")
+        persona.enviar(ruta, {**datos_clave, "clave_nueva": "é" * 37, "clave_confirmacion": "é" * 37}, 422, "72 bytes")
+        persona.enviar(ruta, {**datos_clave, "clave_nueva": clave_anterior, "clave_confirmacion": clave_anterior}, 422, "diferente de la actual")
+        persona.enviar(ruta, datos_clave)
+        persona.pedir(ruta, contiene="Contraseña actualizada", excluye=clave_nueva)
+        otra_sesion.pedir(ruta, 303)
+        api.pedir("auth/perfil", 401)
+        Cliente(entorno.url).enviar(LOGIN, {"correo": correo_nuevo, "clave": clave_anterior}, 200, "No se pudo iniciar sesión")
+        Cliente(entorno.url).entrar(correo_nuevo, clave_nueva)
+        verificar(entorno.sql("SELECT password LIKE '$2y$%' FROM rkhklybi_QueryBI.usuarios WHERE email='cuenta-editada@empresa.test';") == "1",
+                  "La nueva contraseña no quedó almacenada como hash bcrypt.")
+        return "Perfil persistente, unicidad de correo, contraseña actual y confirmación, CSRF, bcrypt y revocación de sesiones y tokens API comprobados."
+
+    caso("PER-01", "Gestión de la cuenta autenticada", "Editar identidad y cambiar contraseña sin modificar el rol",
+         "Persistencia y revocación de credenciales anteriores con validación de identidad.", perfil_cuenta)
+
     def reimportar():
         consulta_id = consulta_creada["id"]
         anterior = entorno.sql(f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};")

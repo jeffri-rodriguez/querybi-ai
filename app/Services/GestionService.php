@@ -61,13 +61,8 @@ class GestionService
 
     public function validar(string $tipo, array $datos, ?array $actual, string $clave, mixed $estadoEnviado): string
     {
-        $largo = mb_strlen($datos['nombre']);
-        if ($largo < 2 || $largo > 80) {
-            return 'El nombre debe tener entre 2 y 80 caracteres.';
-        }
-        if (strlen($datos['correo']) > 120 || !filter_var($datos['correo'], FILTER_VALIDATE_EMAIL)) {
-            return 'Escribe un correo válido de hasta 120 caracteres.';
-        }
+        $error = CuentaService::errorNombreCorreo($datos['nombre'], $datos['correo']);
+        if ($error !== '') return $error;
         if ($estadoEnviado !== null && $estadoEnviado !== '1') {
             return 'Selecciona un estado válido.';
         }
@@ -77,10 +72,7 @@ class GestionService
         if (filter_var($datos['empresa_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]]) === false) {
             return 'Selecciona una empresa válida.';
         }
-        if ($actual === null && (mb_strlen($clave) < 8 || strlen($clave) > 72 || trim($clave) === '' || str_contains($clave, "\0"))) {
-            return 'La contraseña debe tener al menos 8 caracteres y un máximo de 72 bytes.';
-        }
-        return '';
+        return $actual === null ? CuentaService::errorClaveNueva($clave) : '';
     }
 
     public function guardar(Usuario $actor, string $tipo, array $datos, ?array $actual, string $clave): int
@@ -131,12 +123,13 @@ class GestionService
         if (!$cuenta) {
             throw new DomainException('La cuenta ya no está disponible.');
         }
+        $cambiaCorreo = $cuenta->exists && $cuenta->email !== $datos['correo'];
         $cuenta->fill(['nombre' => $datos['nombre'], 'email' => $datos['correo'], 'activo' => $datos['activo']]);
         if ($hash !== null) {
             $cuenta->password = $hash;
         }
         $cuenta->save();
-        if (!$cuenta->activo) {
+        if (!$cuenta->activo || $cambiaCorreo) {
             TokenApi::query()->where('usuario_id', $cuenta->id)->delete();
         }
         return $cuenta->id;

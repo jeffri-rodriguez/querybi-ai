@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\AccesoService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,11 +12,13 @@ use Throwable;
 
 class VerificarRol
 {
+    public function __construct(private AccesoService $acceso) {}
+
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         try {
             $usuario = $request->user();
-            $habilitado = $usuario?->accesoHabilitado();
+            $habilitado = $usuario?->accesoHabilitado() && $this->acceso->sesionVigente($request, $usuario);
         } catch (Throwable $error) {
             Log::error('No se pudo verificar la cuenta.', ['tipo' => get_class($error), 'codigo' => $error->getCode()]);
             return response()->view('compartido.error', [

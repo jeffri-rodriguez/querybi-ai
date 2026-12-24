@@ -8,6 +8,7 @@ use App\Http\Controllers\EvaluacionIaController;
 use App\Http\Controllers\FuentesController;
 use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PanelController;
+use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PublicoController;
 use App\Http\Controllers\ReportesController;
 use Illuminate\Support\Facades\Route;
@@ -21,7 +22,7 @@ Route::prefix('presentacion')->group(function () {
 
     Route::match(['get', 'post'], 'acceso/login.php', [AccesoController::class, 'login'])->name('login');
     Route::post('acceso/salir.php', [AccesoController::class, 'salir'])->name('logout');
-    Route::get('aplicacion/perfil.php', [PanelController::class, 'perfil'])->middleware('rol:superadministrador,administrador,usuario')->name('aplicacion.perfil');
+    Route::match(['get', 'post'], 'aplicacion/perfil.php', [PerfilController::class, 'index'])->middleware(['rol:superadministrador,administrador,usuario', 'throttle:cuenta'])->name('aplicacion.perfil');
 
     Route::prefix('aplicacion')->name('aplicacion.')->middleware('rol:administrador,usuario')->group(function () {
         Route::get('panel.php', [PanelController::class, 'empresarial'])->name('panel');

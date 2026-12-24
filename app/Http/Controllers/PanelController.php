@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Services\ConsultasService;
 use App\Services\GestionService;
-use App\Support\Vista;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -33,8 +32,4 @@ class PanelController extends Controller
         }
     }
 
-    public function perfil()
-    {
-        return view('aplicacion.perfil', ['cuenta' => Vista::cuenta()]);
-    }
 }

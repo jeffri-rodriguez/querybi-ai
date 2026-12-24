@@ -19,7 +19,7 @@ class AccesoController extends Controller
         $error = '';
         try {
             if ($request->user()) {
-                if ($request->user()->accesoHabilitado()) {
+                if ($request->user()->accesoHabilitado() && $this->acceso->sesionVigente($request, $request->user())) {
                     return redirect()->to(Vista::inicio(), 303);
                 }
                 Auth::logout();
@@ -31,8 +31,7 @@ class AccesoController extends Controller
                 $clave = is_string($request->input('clave')) ? $request->input('clave') : '';
                 $cuenta = $this->acceso->autenticar($correo, $clave);
                 if ($cuenta) {
-                    Auth::login($cuenta);
-                    $request->session()->regenerate();
+                    $this->acceso->iniciarSesion($request, $cuenta);
                     return redirect()->to(Vista::inicio(), 303);
                 }
                 $error = 'No se pudo iniciar sesión. Revisa tus credenciales y que tu cuenta esté habilitada.';

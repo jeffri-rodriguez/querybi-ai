@@ -26,7 +26,8 @@ class TokenApiService
                 }
             }
             $cuenta = Usuario::query()->whereKey($usuario->id)->lockForUpdate()->first();
-            if (!$cuenta || $cuenta->empresa_id !== $usuario->empresa_id || !$cuenta->accesoHabilitado()) {
+            if (!$cuenta || $cuenta->empresa_id !== $usuario->empresa_id || !$cuenta->accesoHabilitado()
+                || !hash_equals($cuenta->huellaSesion(), $usuario->huellaSesion())) {
                 throw new DomainException('La cuenta ya no está habilitada.', 401);
             }
             TokenApi::query()->where('usuario_id', $usuario->id)->where('expira_en', '<=', $ahora)->delete();

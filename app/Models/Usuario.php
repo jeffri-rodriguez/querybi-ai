@@ -39,6 +39,11 @@ class Usuario extends Authenticatable
             && $this->empresa?->estado === 'Activo';
     }
 
+    public function huellaSesion(): string
+    {
+        return hash_hmac('sha256', $this->id . "\0" . $this->email . "\0" . $this->getAuthPassword(), (string) config('app.key'));
+    }
+
     public function getRememberTokenName()
     {
         return null;

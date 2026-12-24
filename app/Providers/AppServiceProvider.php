@@ -31,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
             return [Limit::perMinute(30)->by($request->ip()),
                 Limit::perMinute(8)->by($request->ip() . '|' . hash('sha256', $correo))];
         });
+        RateLimiter::for('cuenta', fn (Request $request) => $request->isMethod('post')
+            ? Limit::perMinute(12)->by($request->user()?->id ?? $request->ip()) : Limit::none());
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?? $request->ip()));
         RateLimiter::for('api-consultas', fn (Request $request) => Limit::perMinute(10)->by($request->user()?->id ?? $request->ip()));
     }

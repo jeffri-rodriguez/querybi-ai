@@ -30,8 +30,8 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Permisos sobre consultas SQL | Comprobación de tablas, campos y relaciones antes de ejecutar los catálogos de lectura |
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
-| Mi perfil | Datos de sesión y preferencias locales de presentación |
-| Recuperación y cambio de contraseña | Pendientes; la página de recuperación informa sobre su disponibilidad |
+| Mi perfil | Edición persistente de nombre y correo, contraseña y preferencias locales de presentación |
+| Recuperación y cambio de contraseña | Cambio de contraseña disponible; recuperación por correo pendiente |
 | Registro autónomo de empresas | Pendiente |
 | Conexión efectiva a fuentes empresariales | Consultas dinámicas y predefinidas mediante conexiones MySQL/MariaDB de lectura |
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
@@ -499,8 +499,7 @@ El servicio de esquema construye el contexto de consulta con el motor, las tabla
 
 ### 8.12. Perfil y recuperación de acceso
 
-El perfil muestra desde PHP el nombre, correo, rol y ámbito de la cuenta
-autenticada.
+El perfil permite actualizar el nombre y el correo de la cuenta autenticada, conservando el rol y ámbito asignados. Cambiar el correo requiere la contraseña actual y un correo que no utilice otra cuenta. Los datos se conservan en MariaDB.
 
 Permite guardar un nombre de presentación para el saludo del panel.
 Esta preferencia pertenece a la cuenta actual en el navegador y no
@@ -513,9 +512,9 @@ El usuario puede restablecer sus datos locales después de confirmar
 la operación. Se eliminan únicamente las claves correspondientes
 a su cuenta; se conservan las de otras cuentas y otras aplicaciones.
 
-El cambio de contraseña y la recuperación por correo están pendientes
-de integración. La página de recuperación explica esta limitación
-y permite volver al ingreso o consultar la ayuda.
+Para cambiar la contraseña, el usuario introduce la actual y confirma una nueva de al menos ocho caracteres y hasta 72 bytes. La contraseña se guarda con bcrypt. Al cambiar correo o contraseña se invalidan las demás sesiones web al solicitar una página protegida y se revocan los tokens de API. La sesión que realizó el cambio se renueva. Las sesiones iniciadas con versiones anteriores sin huella de credenciales deben volver a iniciar sesión.
+
+La recuperación por correo sigue pendiente de integración.
 
 ### 8.13. Evaluación de IA
 
