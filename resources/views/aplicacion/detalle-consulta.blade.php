@@ -50,6 +50,9 @@
                 @if($esEjecucion || $esIA)
                     <div><h3>Validación</h3><p>{{ $fila['estado_validacion'] === 'Valida' ? 'Válida' : $fila['estado_validacion'] }}</p></div>
                 @endif
+                @if($esIA)
+                    <div><h3>Estrategia de generación</h3><p>{{ \App\Services\GeminiSqlService::METODOS[$fila['metodo_ia']] ?? $fila['metodo_ia'] }}</p></div>
+                @endif
                 @if($esIA && $fila['modelo_ia'] !== null)
                     <div><h3>Modelo de IA</h3><p>{{ $fila['modelo_ia'] }}</p></div>
                 @endif

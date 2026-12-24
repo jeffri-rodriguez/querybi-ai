@@ -18,21 +18,30 @@ class GeneracionConsultaService
 
     public function registrar(Usuario $usuario, int $fuenteId, string $pregunta): ?int
     {
+        return $this->registrarConTraza($usuario, $fuenteId, $pregunta, GeminiSqlService::METODO)['id'];
+    }
+
+    public function registrarConTraza(Usuario $usuario, int $fuenteId, string $pregunta, string $metodo): array
+    {
+        if (!isset(GeminiSqlService::METODOS[$metodo])) {
+            throw new DomainException('La estrategia de IA no es válida.', 422);
+        }
         $contexto = $this->esquemas->contextoConsulta($usuario, $fuenteId);
         if ($contexto === null) {
-            return null;
+            return ['id' => null, 'solicitud' => null];
         }
-        $registro = ['metodo_ia' => GeminiSqlService::METODO];
+        $registro = ['metodo_ia' => $metodo];
         if (!$contexto['tablas']) {
             $registro += ['estado' => 'Rechazada', 'validacion' => 'No aplica',
                 'mensaje' => 'La fuente no tiene tablas y campos autorizados. Solicita al administrador que configure su esquema.'];
-            return $this->consultas->guardar($usuario, $fuenteId, $pregunta, ejecucion: $registro);
+            return ['id' => $this->consultas->guardar($usuario, $fuenteId, $pregunta, ejecucion: $registro), 'solicitud' => null];
         }
 
-        $registro['modelo_ia'] = $this->gemini->modelo();
+        $solicitud = $this->gemini->preparar($pregunta, $contexto, $metodo);
+        $registro['modelo_ia'] = $solicitud['modelo'];
         $inicio = hrtime(true);
         try {
-            $resultado = $this->gemini->generar($pregunta, $contexto);
+            $resultado = $this->gemini->generarPreparada($solicitud);
             $registro['modelo_ia'] = $resultado['modelo'];
             $registro['sql'] = $resultado['sql'];
             $registro['estado'] = $resultado['sql'] !== null ? 'Pendiente' : 'Rechazada';
@@ -51,6 +60,6 @@ class GeneracionConsultaService
         if ($id !== null && $registro['validacion'] === 'Valida') {
             $this->ejecucion->ejecutar($usuario, $id);
         }
-        return $id;
+        return ['id' => $id, 'solicitud' => $solicitud];
     }
 }

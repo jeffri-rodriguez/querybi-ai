@@ -62,4 +62,12 @@ foreach (['formato no válido', 'respuesta completa', 'límite de solicitudes', 
     }
 }
 verificar(!$respuestas, 'No se consumieron todos los casos HTTP esperados.');
+$zero = $servicio->preparar($pregunta, $contexto, 'zero_shot');
+$few = $servicio->preparar($pregunta, $contexto, 'few_shot');
+$esquema = $servicio->preparar($pregunta, $contexto);
+$entrada = fn (array $solicitud) => json_decode($solicitud['payload']['contents'][0]['parts'][0]['text'], true);
+verificar($entrada($zero) === ['pregunta' => $pregunta, 'motor' => 'MariaDB'], 'Zero-shot recibió información del esquema o ejemplos.');
+verificar(count($entrada($few)['ejemplos']) === 3 && !isset($entrada($few)['esquema']), 'Few-shot no contiene ejemplos independientes del esquema.');
+verificar($entrada($esquema)['esquema'] === $contexto && !isset($entrada($esquema)['ejemplos']), 'El contexto de esquema no es independiente de los ejemplos.');
+verificar($zero['payload']['generationConfig'] === $few['payload']['generationConfig'] && $few['payload']['generationConfig'] === $esquema['payload']['generationConfig'], 'Las estrategias no usan la misma configuración.');
 echo "IA-01 | Aprobado | Petición Gemini, SQL, versión, respuestas imposibles y errores HTTP comprobados con transporte simulado.\n";
