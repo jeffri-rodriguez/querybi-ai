@@ -71,7 +71,7 @@ def main():
         raise RuntimeError('Git no devolvió un identificador de commit válido.')
     print(f'Preparando el commit {revision[:12]} desde un árbol limpio.', flush=True)
 
-    with tempfile.TemporaryDirectory(prefix='querybi-publicacion-', dir=opciones.temporal) as temporal:
+    with tempfile.TemporaryDirectory(prefix='qbi-pub-', dir=opciones.temporal) as temporal:
         carpeta = Path(temporal)
         comprimido = carpeta / 'codigo.zip'
         codigo = carpeta / 'codigo'
@@ -83,7 +83,7 @@ def main():
         ejecutar([composer, 'check-platform-reqs', '--no-dev'], codigo)
         if opciones.php:
             pruebas = [sys.executable, '-X', 'utf8', codigo / 'pruebas/verificar.py',
-                       '--php', opciones.php.resolve(), '--mysql-bin', opciones.mysql_bin.resolve(), '--temporal', carpeta]
+                       '--php', opciones.php.resolve(), '--mysql-bin', opciones.mysql_bin.resolve(), '--temporal', carpeta.parent]
             if opciones.resultado:
                 pruebas += ['--resultado', opciones.resultado.resolve()]
             ejecutar(pruebas, codigo)
