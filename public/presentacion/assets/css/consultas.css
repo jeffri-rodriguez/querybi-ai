@@ -1,0 +1,48 @@
+/* Presentación de resultados; se conservan pestañas, estados y datos. */
+.opciones-resultado { display: flex; flex-wrap: wrap; gap: 5px; margin: 22px 0; padding-bottom: 7px; border-bottom: 1px solid var(--borde); }
+.opciones-resultado button { min-height: 42px; padding: 10px 17px; border: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; background: transparent; color: var(--gris); font-size: 13px; font-weight: 550; }
+.opciones-resultado button:hover { background: var(--fondo); }
+.opciones-resultado button[aria-selected="true"] { border-color: var(--verde); background: var(--verde-claro); color: #105d43; font-weight: 650; }
+.grafico { margin: 22px 0; }
+.fila-grafico { margin: 20px 0; }
+.dato-grafico { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; color: var(--gris); font-size: 13px; }
+.pista { height: 12px; overflow: hidden; border-radius: 20px; background: var(--verde-claro); }
+.barra { height: 100%; border-radius: 20px; background: var(--verde); }
+.fila-grafico:last-child .barra { background: var(--verde); }
+.sql { padding: 20px; border: 1px solid var(--borde); border-radius: 10px; background: #f4f8f6; color: var(--tinta); font: 12px/1.8 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.estado-ejemplo { margin: 18px 0; padding: 20px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); color: var(--gris); }
+section[id] { scroll-margin-top: 20px; }
+.resumen-resultado { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; }
+.pregunta-registrada { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+
+/* Visualizaciones de las filas guardadas en consultas y reportes. */
+.visualizacion-resultado { margin: 24px 0; padding: 20px; border: 1px solid var(--borde); border-radius: 12px; background: #fafcfb; min-width: 0; }
+.visualizacion-resultado > h3 { margin: 0 0 18px; }
+.visual-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.visual-indicador { min-width: 0; padding: 18px; border: 1px solid var(--borde); border-top: 3px solid var(--verde); border-radius: 10px; background: var(--papel); }
+.visual-indicador span { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.visual-importe { display: block; color: var(--tinta); font-size: clamp(24px, 3vw, 36px); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; margin-top: 8px; }
+.visual-controles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.visual-controles .campo { margin: 0; }
+.visual-controles select { min-width: 0; }
+.visual-resumen { margin: 14px 0 18px; font-size: 13px; overflow-wrap: anywhere; }
+.visual-barras { display: grid; gap: 14px; max-height: 470px; overflow-y: auto; padding: 2px 10px 4px 0; }
+.visual-fila { min-width: 0; }
+.visual-fila .dato-grafico { margin-bottom: 6px; align-items: baseline; }
+.visual-etiqueta { overflow-wrap: anywhere; min-width: 0; }
+.visual-fila .dato-grafico strong { color: var(--tinta); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.visual-pista { position: relative; height: 15px; border-radius: 5px; background: #e9f1ec; overflow: hidden; }
+.visual-cero { position: absolute; height: 100%; width: 2px; z-index: 1; background: #65796d; }
+.visual-barra { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: var(--verde); }
+.visual-barra.negativa { background: #b34030; }
+.visual-lineas { overflow-x: auto; padding: 4px 0; }
+.visual-lineas svg { display: block; width: 100%; min-width: 530px; height: auto; }
+.visual-cuadricula { stroke: var(--borde); stroke-width: 1; }
+.visual-texto-eje { fill: var(--gris); font-size: 11px; }
+.visual-linea { fill: none; stroke: var(--verde); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.visual-punto { fill: var(--papel); stroke: var(--verde); stroke-width: 2; }
+@media (max-width: 640px) {
+    .visualizacion-resultado { padding: 14px; }
+    .visual-controles { grid-template-columns: 1fr; gap: 10px; }
+}

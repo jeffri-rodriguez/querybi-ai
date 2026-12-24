@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\AccesoService;
+use App\Support\Vista;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+class AccesoController extends Controller
+{
+    public function __construct(private AccesoService $acceso) {}
+
+    public function login(Request $request)
+    {
+        $correo = '';
+        $error = '';
+        try {
+            if ($request->user()) {
+                if ($request->user()->accesoHabilitado() && $this->acceso->sesionVigente($request, $request->user())) {
+                    return redirect()->to(Vista::inicio(), 303);
+                }
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+            if ($request->isMethod('post')) {
+                $correo = strtolower($this->texto($request->input('correo')));
+                $clave = is_string($request->input('clave')) ? $request->input('clave') : '';
+                $cuenta = $this->acceso->autenticar($correo, $clave);
+                if ($cuenta) {
+                    $this->acceso->iniciarSesion($request, $cuenta);
+                    return redirect()->to(Vista::inicio(), 303);
+                }
+                $error = 'No se pudo iniciar sesión. Revisa tus credenciales y que tu cuenta esté habilitada.';
+            }
+        } catch (Throwable $fallo) {
+            return $this->fallo($fallo, 'No se pudo conectar con el servicio de acceso. Inténtalo nuevamente en unos minutos.', 'presentacion/index.html');
+        }
+        return view('acceso.login', compact('correo', 'error'));
+    }
+
+    public function salir(Request $request)
+    {
+        try {
+            Auth::logout();
+        } catch (Throwable $error) {
+            Log::warning('No se pudo consultar la cuenta al cerrar sesión.', ['codigo' => $error->getCode()]);
+        }
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return redirect()->route('login', status: 303);
+    }
+}

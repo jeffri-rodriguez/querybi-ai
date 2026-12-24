@@ -1,3 +1,4 @@
 <?php
-header('Location: presentacion/index.html', true, 302);
-exit;
+
+// Entrada compatible con instalaciones de XAMPP en /htdocs/querybi-ai.
+require __DIR__ . '/public/index.php';
