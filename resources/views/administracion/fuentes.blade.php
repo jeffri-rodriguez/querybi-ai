@@ -136,7 +136,7 @@ $fuente = $v['datos'];
                 <div class="acciones">
                     <a class="boton" href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Editar fuente</a>
                     @if($fuente['habilitada'])
-                        <form action="{{ route('administracion.fuentes.probar') }}" method="post">
+                        <form action="{{ route('administracion.fuentes.probar') }}" method="post" data-procesar="Comprobando conexión…">
                             @csrf
                             <input type="hidden" name="id" value="{{ $fuente['id'] }}">
                             <button class="boton boton-secundario" type="submit">Probar conexión</button>

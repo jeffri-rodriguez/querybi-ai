@@ -139,6 +139,55 @@ document.addEventListener('DOMContentLoaded', function () {
             const cerrado = menu.classList.toggle('cerrado');
             boton.setAttribute('aria-expanded', String(!cerrado));
         });
+        menu.addEventListener('keydown', function (evento) {
+            if (evento.key === 'Escape' && window.matchMedia('(max-width: 850px)').matches && !menu.classList.contains('cerrado')) {
+                evento.preventDefault();
+                menu.classList.add('cerrado');
+                boton.setAttribute('aria-expanded', 'false');
+                boton.focus();
+            }
+        });
         document.querySelector('.encabezado-app').append(boton);
     }
+
+    document.querySelectorAll('form[data-procesar]').forEach(function (formulario) {
+        const boton = formulario.querySelector('button[type="submit"]');
+        if (!boton) return;
+        const original = boton.textContent;
+        let enviando = false;
+        formulario.addEventListener('submit', function (evento) {
+            if (enviando) {
+                evento.preventDefault();
+                return;
+            }
+            if (evento.defaultPrevented) return;
+            enviando = true;
+            formulario.setAttribute('aria-busy', 'true');
+            boton.disabled = true;
+            boton.textContent = formulario.dataset.procesar;
+        });
+        window.addEventListener('pageshow', function () {
+            if (!enviando) return;
+            enviando = false;
+            formulario.removeAttribute('aria-busy');
+            boton.disabled = false;
+            boton.textContent = original;
+        });
+    });
+
+    function ajustarTablas() {
+        document.querySelectorAll('.tabla-contenedor').forEach(function (marco) {
+            if (marco.scrollWidth > marco.clientWidth + 1) {
+                marco.tabIndex = 0;
+                marco.setAttribute('role', 'region');
+                marco.setAttribute('aria-label', marco.querySelector('caption')?.textContent.trim() || 'Tabla de datos');
+            } else {
+                marco.removeAttribute('tabindex');
+                marco.removeAttribute('role');
+                marco.removeAttribute('aria-label');
+            }
+        });
+    }
+    ajustarTablas();
+    window.addEventListener('resize', ajustarTablas);
 });

@@ -65,7 +65,11 @@ $catalogo = 'catalogo-esquema.php?fuente=' . (int) $fuente['id'];
                         @endif
                     </div>
                 @else
-                    <p class="aviso">La fuente está deshabilitada. <a href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Habilita la fuente</a> para editar su catálogo y sus permisos.</p>
+                    @if($fuente['base_reservada'])
+                        <p class="aviso">La base está reservada. <a href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Edita la fuente</a> para seleccionar una base empresarial.</p>
+                    @else
+                        <p class="aviso">La fuente está deshabilitada. <a href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Habilita la fuente</a> para editar su catálogo y sus permisos.</p>
+                    @endif
                 @endif
 
                 @if(!$vista['esquema']['tablas'])

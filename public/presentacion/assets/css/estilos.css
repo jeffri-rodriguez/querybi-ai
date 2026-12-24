@@ -34,7 +34,7 @@ button, summary { cursor: pointer; }
 img { max-width: 100%; }
 
 a:focus-visible, button:focus-visible, input:focus-visible,
-select:focus-visible, textarea:focus-visible, summary:focus-visible {
+select:focus-visible, textarea:focus-visible, summary:focus-visible, .tabla-contenedor:focus-visible {
     outline: 3px solid var(--verde);
     outline-offset: 4px;
 }

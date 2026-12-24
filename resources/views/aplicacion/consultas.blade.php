@@ -30,7 +30,7 @@
             @endif
             @if($fuentes)
                 @if($iaDisponible)
-                    <p>Gemini recibirá tu pregunta y el esquema autorizado de la fuente para generar una consulta SQL. La aplicación validará el SQL y realizará la consulta de lectura si está autorizada. Podrás ver y guardar sus resultados desde el historial.</p>
+                    <p>Gemini recibirá tu pregunta y el esquema autorizado para generar el SQL. Evita incluir información sensible en la pregunta. Las credenciales y las filas de la base no se envían a Gemini. La aplicación valida la consulta y conserva el resultado de lectura en tu historial.</p>
                 @elseif($preguntasDemo)
                     <p>La IA no está configurada. Las preguntas compatibles con Tienda Demo ejecutan una consulta de solo lectura. Las demás quedan pendientes en tu historial.</p>
                 @else
@@ -46,7 +46,7 @@
                         </ul>
                     </details>
                 @endif
-                <form id="form-consulta" action="consultas.php" method="post" class="espacio-superior">
+                <form id="form-consulta" action="consultas.php" method="post" data-procesar="Consultando datos…" class="espacio-superior">
                     @csrf
                     <div class="campo">
                         <label for="fuente">Fuente de datos</label>

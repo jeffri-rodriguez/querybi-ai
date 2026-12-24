@@ -356,7 +356,7 @@ Ayuda permite buscar en preguntas y respuestas sin distinguir mayúsculas ni til
 
 La navegación y las preguntas frecuentes se pueden consultar sin JavaScript; el buscador y los selectores interactivos se muestran al habilitar sus funciones.
 
-El acceso y los paneles utilizan sus propias hojas de estilo, ajustadas a la misma identidad visual de la web pública. La actualización conserva la estructura funcional, los formularios y los avisos sobre funciones pendientes. El pie de marca compartido sustituye el crédito académico y mantiene las notas técnicas existentes.
+El acceso y los paneles utilizan sus propias hojas de estilo, ajustadas a la misma identidad visual de la web pública. La actualización conserva la estructura funcional, los formularios y los mensajes de cada módulo. Las páginas de error HTTP ofrecen una explicación en español y enlaces de retorno. Los formularios de consultas, evaluación y prueba de conexión muestran el estado de procesamiento y evitan envíos repetidos desde el mismo navegador. El pie de marca compartido sustituye el crédito académico y mantiene las notas técnicas existentes.
 
 ### 8.2. Autenticación y sesiones
 

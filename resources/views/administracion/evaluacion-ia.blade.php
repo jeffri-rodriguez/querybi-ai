@@ -27,7 +27,7 @@
             @elseif(!$iaDisponible)
                 <p class="aviso">Configura Gemini para iniciar nuevas pruebas. Puedes consultar las evaluaciones registradas.</p>
             @else
-                <form method="post" action="{{ route('administracion.evaluacion') }}">
+                <form method="post" action="{{ route('administracion.evaluacion') }}" data-procesar="Evaluando estrategia…">
                     @csrf
                     <div class="campo">
                         <label for="caso-prueba">Caso de prueba</label>

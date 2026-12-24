@@ -1441,7 +1441,7 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
             fallo.enviar(LOGIN, intento, 200, "No se pudo iniciar sesión")
             ClienteApi(entorno.url).pedir("auth/login", 401, metodo="POST", datos=intento)
         token_csrf = fallo.token(LOGIN)
-        _, cabeceras, _ = fallo.pedir(LOGIN, 429, {"_token": token_csrf, **intento})
+        _, cabeceras, _ = fallo.pedir(LOGIN, 429, {"_token": token_csrf, **intento}, contiene="Demasiadas solicitudes")
         verificar(cabeceras.get('Retry-After') is not None, "El límite compartido no informa cuándo reintentar.")
         ClienteApi(entorno.url).pedir("auth/login", 429, metodo="POST", datos=intento)
         fallo.pedir(LOGIN)
@@ -1453,6 +1453,22 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
 
     caso("SEG-01", "Seguridad de cuentas, fuentes y respuestas web", "Comprobar restricciones y cabeceras en flujos reales",
          "Bloquear bases internas y del sistema, intentos abusivos y ejecución de scripts no autorizados.", seguridad_final)
+
+    def experiencia_usuario():
+        ruta = APP + "consultas.php"
+        usuario.pedir(ruta, contiene='data-procesar="Consultando datos…"')
+        admin.pedir(ADM + "evaluacion-ia.php", contiene="Configura Gemini para iniciar nuevas pruebas")
+        admin.pedir(ADM + "detalle-fuente.php?id=1", contiene='data-procesar="Comprobando conexión…"')
+        visitante.pedir("presentacion/paginas/no-existe.html", 404, contiene="Página no encontrada")
+        usuario.pedir(ADM + "fuentes.php", 403, contiene="Acceso restringido")
+        usuario.enviar(ruta, {"fuente": 1, "pregunta": "Prueba CSRF"}, 419, contiene="La sesión del formulario caducó", token="incorrecto")
+        _, cabeceras, _ = visitante.pedir("presentacion/paginas/no-existe.html", 404)
+        verificar(cabeceras.get('Content-Security-Policy') is not None and cabeceras.get('X-Content-Type-Options') == 'nosniff',
+                  "Las páginas de error no conservan las cabeceras de seguridad.")
+        return "Mensajes de error en español con estados HTTP conservados, cabeceras seguras y formularios con indicador de procesamiento."
+
+    caso("UX-01", "Mensajes, navegación y estado de las operaciones", "Abrir formularios y provocar errores de acceso, ruta, CSRF y frecuencia",
+         "Conservar códigos HTTP, ofrecer acciones de retorno y mostrar estado visual coherente.", experiencia_usuario)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

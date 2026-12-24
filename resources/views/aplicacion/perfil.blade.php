@@ -48,16 +48,6 @@
                 <h2>Cuenta autenticada</h2>
 
                 <p>
-                    <strong>Nombre:</strong>
-                    {{ $cuenta['nombre'] }}
-                </p>
-
-                <p>
-                    <strong>Correo:</strong>
-                    {{ $cuenta['correo'] }}
-                </p>
-
-                <p>
                     <strong>Rol:</strong>
                     {{ \App\Support\Vista::nombreRol($cuenta['rol']) }}
                 </p>
@@ -82,6 +72,7 @@
                         <label for="clave-correo">Contraseña actual (para cambiar el correo)</label>
                         <input id="clave-correo" name="clave_actual" type="password" autocomplete="current-password">
                     </div>
+                    <p class="texto-secundario">Cambiar el correo cierra tus demás sesiones y accesos de API.</p>
                     <button class="boton" type="submit">Guardar datos de cuenta</button>
                 </form>
             </section>

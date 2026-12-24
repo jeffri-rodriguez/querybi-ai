@@ -5,6 +5,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,6 +27,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->dontFlash(['clave', 'clave_conexion', 'token', 'clave_actual', 'clave_nueva', 'clave_confirmacion']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request, Throwable $error) => $request->is('api/*') || $request->expectsJson());
         $exceptions->render(function (Throwable $error, Request $request) {
-            return $request->is('api/*') ? RespuestaApi::excepcion($error) : null;
+            if ($request->is('api/*')) return RespuestaApi::excepcion($error);
+            if ($request->expectsJson() || !$error instanceof HttpExceptionInterface) return null;
+            $estado = $error->getStatusCode();
+            $pantallas = [
+                403 => ['Acceso restringido', 'Tu cuenta no tiene permiso para abrir esta sección.', 'presentacion/acceso/login.php', 'Ir al panel'],
+                404 => ['Página no encontrada', 'La página solicitada no está disponible. Utiliza los enlaces del sitio para continuar.', 'presentacion/index.html', 'Volver al inicio'],
+                405 => ['Acción no permitida', 'Abre la opción correspondiente desde la aplicación y vuelve a intentarlo.', 'presentacion/acceso/login.php', 'Ir al panel'],
+                419 => ['La sesión del formulario caducó', 'Vuelve a abrir el formulario e inténtalo de nuevo.', 'presentacion/acceso/login.php', 'Volver al acceso'],
+                429 => ['Demasiadas solicitudes', 'Has alcanzado temporalmente el límite de solicitudes. Espera unos instantes antes de intentarlo nuevamente.', 'presentacion/acceso/login.php', 'Volver al acceso'],
+                503 => ['Servicio temporalmente no disponible', 'No se pudo completar la solicitud. Inténtalo nuevamente en unos minutos.', 'presentacion/index.html', 'Volver al inicio'],
+            ];
+            if (!isset($pantallas[$estado])) return null;
+            [$titulo, $mensaje, $destino, $textoRegreso] = $pantallas[$estado];
+            return response()->view('compartido.error', compact('titulo', 'mensaje', 'destino', 'textoRegreso'), $estado, $error->getHeaders());
         });
     })->create();
