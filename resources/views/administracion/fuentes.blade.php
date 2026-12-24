@@ -46,7 +46,7 @@
                         <tbody>
                             @foreach($v['fuentes'] as $fuente)
                                 <tr><td>{{ $fuente['nombre'] }}</td><td>{{ $fuente['motor'] }}</td><td>{{ $fuente['base'] }}</td>
-                                    <td>{!! $fuente['habilitada'] ? 'Habilitada' : 'Deshabilitada' !!}</td>
+                                    <td>{{ $fuente['base_reservada'] ? 'Bloqueada' : ($fuente['habilitada'] ? 'Habilitada' : 'Deshabilitada') }}</td>
                                     <td><div class="acciones-tabla">
                                         <a href="detalle-fuente.php?id={!! (int) $fuente['id'] !!}">Ver detalle</a>
                                         <a href="configurar-fuente.php?id={!! (int) $fuente['id'] !!}">Editar</a>
@@ -108,11 +108,14 @@ $fuente = $v['datos'];
             @if($v['guardada'])<p class="mensaje" role="status">Fuente guardada correctamente en MariaDB.</p>@endif
             <section class="tarjeta">
                 <h2>Configuración registrada</h2>
+                @if($fuente['base_reservada'])
+                    <p class="aviso">Esta base está reservada. Edita la fuente para indicar una base empresarial autorizada.</p>
+                @endif
                 <dl class="detalle-fuente">
                     @foreach(['motor' => 'Motor', 'servidor' => 'Servidor', 'puerto' => 'Puerto', 'base' => 'Base de datos', 'usuario' => 'Usuario de conexión', 'creacion' => 'Registro', 'actualizacion' => 'Última modificación'] as $campo => $etiqueta)
                         <dt>{!! $etiqueta !!}</dt><dd>{{ (string) $fuente[$campo] }}</dd>
                     @endforeach
-                    <dt>Estado</dt><dd>{!! $fuente['habilitada'] ? 'Habilitada' : 'Deshabilitada' !!}</dd>
+                    <dt>Estado</dt><dd>{{ $fuente['base_reservada'] ? 'Bloqueada' : ($fuente['habilitada'] ? 'Habilitada' : 'Deshabilitada') }}</dd>
                     <dt>Credencial de conexión</dt>
                     <dd>
                         @if($v['credencial_disponible'])

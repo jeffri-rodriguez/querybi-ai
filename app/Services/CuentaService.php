@@ -94,7 +94,7 @@ class CuentaService
 
     private function comprobarClave(Usuario $usuario, #[\SensitiveParameter] string $clave): void
     {
-        if ($clave === '' || strlen($clave) > 4096 || !Hash::check($clave, $usuario->password)) {
+        if ($clave === '' || strlen($clave) > 72 || str_contains($clave, "\0") || !Hash::check($clave, $usuario->password)) {
             throw new DomainException('La contraseña actual no es correcta.', 422);
         }
     }

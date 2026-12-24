@@ -33,6 +33,9 @@ class FuentesController extends Controller
             if ($fuente === null) {
                 return $this->error(404, 'Fuente no disponible', 'No se encontró una fuente accesible para tu empresa.', self::RUTA);
             }
+            if ($fuente['base_reservada']) {
+                throw new DomainException('La base interna de QueryBI y las bases del sistema están reservadas.', 422);
+            }
             $this->conexion->probar($request->user(), $id);
             $resultado = ['ok' => true, 'mensaje' => 'Conexión de lectura comprobada correctamente.'];
         } catch (DomainException $error) {

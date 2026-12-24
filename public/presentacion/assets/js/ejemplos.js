@@ -1,4 +1,4 @@
-const configuracion = window.QBI_EJEMPLO;
+const configuracion = JSON.parse(document.getElementById('qbi-ejemplo').textContent);
 const selectorEjemplo = document.getElementById('ejemplo');
 const seccionResultados = document.getElementById('resultados');
 let resultadoActual = configuracion.resultado;

@@ -37,16 +37,14 @@ $grupos['Cuenta'] = [
 ];
 @endphp
 
-<script>
-    window.QBI_SESION = {!! json_encode(
+<script type="application/json" id="qbi-sesion">{!! json_encode(
         $contexto,
         JSON_HEX_TAG
         | JSON_HEX_AMP
         | JSON_HEX_APOS
         | JSON_HEX_QUOT
         | JSON_UNESCAPED_UNICODE
-    ) !!};
-</script>
+    ) !!}</script>
 
 <header class="encabezado-app">
     <a href="{{ url(\App\Support\Vista::inicio()) }}">

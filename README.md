@@ -32,7 +32,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
 | Mi perfil | Edición persistente de nombre y correo, contraseña y preferencias locales de presentación |
 | Recuperación y cambio de contraseña | Cambio de contraseña y recuperación por enlace SMTP temporal de un solo uso |
-| Registro autónomo de empresas | Pendiente |
+| Alta de empresas | Registro controlado por el superadministrador según los roles del proyecto |
 | Conexión efectiva a fuentes empresariales | Consultas dinámicas y predefinidas mediante conexiones MySQL/MariaDB de lectura |
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
 | Ejecución SQL y resultados | Ejecución controlada del SQL autorizado, resultados persistentes y reportes CSV |
@@ -369,7 +369,7 @@ Las páginas protegidas comprueban la sesión y el rol:
 - Cada solicitud protegida vuelve a comprobar la cuenta, su rol y el estado de su empresa.
 - Si la base no está disponible, se responde con un mensaje controlado y código 503.
 - El cierre de sesión se procesa mediante una solicitud POST y sigue disponible aunque falle la BD.
-- Los formularios de ingreso y salida utilizan un token de protección CSRF.
+- Los formularios de ingreso y salida utilizan un token de protección CSRF. Los intentos fallidos de inicio de sesión web y API comparten un límite por correo e IP. Las solicitudes repetidas a los módulos de consultas y evaluación también se limitan.
 
 La información disponible en JavaScript se utiliza como contexto de la interfaz. La autorización de las páginas se decide en el servidor.
 
@@ -384,6 +384,8 @@ Muestra:
 - Accesos a preguntas y ejemplos.
 
 El panel consulta los indicadores y la actividad reciente de la cuenta desde la base de datos.
+
+Las respuestas de Laravel incorporan una política de seguridad de contenido (CSP) para los recursos locales, protección frente a la carga en marcos externos y cabeceras de tipo de contenido y referente. Los recursos de autenticación, administración, análisis y API utilizan `Cache-Control: private, no-store`. Los datos JavaScript de sesión y de ejemplos se entregan como JSON no ejecutable.
 
 ### 8.4. Consultas escritas
 
@@ -453,7 +455,7 @@ El administrador puede proporcionar una contraseña de conexión para cada fuent
 
 Desde el detalle de una fuente habilitada, pulsar **Probar conexión**. La aplicación abre la conexión con el usuario configurado, inicia una transacción de solo lectura y ejecuta `SELECT 1`. Si el servidor responde, muestra la confirmación. Los errores se presentan sin publicar las credenciales.
 
-El esquema y sus permisos se configuran por separado. Gemini puede generar SQL a partir de las preguntas de las fuentes empresariales y su contexto autorizado. El validador dinámico comprueba el esquema autorizado, prepara el SQL y vuelve a verificar los permisos antes de la ejecución real.
+La base interna de QueryBI y los esquemas de sistema de MySQL/MariaDB están reservados y se bloquean como fuentes analíticas, incluso si existían registros anteriores. Las fuentes empresariales habilitadas deben usar un lector con permisos limitados. El esquema y sus permisos se configuran por separado. Gemini puede generar SQL a partir de las preguntas de las fuentes empresariales y su contexto autorizado. El validador dinámico comprueba el esquema autorizado, prepara el SQL y vuelve a verificar los permisos antes de la ejecución real.
 
 El selector de Nueva pregunta obtiene un resumen de las fuentes de la empresa
 desde PHP y deja de utilizar el catálogo de fuentes de localStorage.

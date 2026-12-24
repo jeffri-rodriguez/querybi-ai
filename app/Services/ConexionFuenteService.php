@@ -104,7 +104,7 @@ class ConexionFuenteService
             return null;
         }
         $fuente = FuenteDatos::query()->where('empresa_id', $usuario->empresa_id)->where('habilitada', true)->find($fuenteId);
-        if (!$fuente || !in_array($fuente->motor, ['MySQL', 'MariaDB'], true)) {
+        if (!$fuente || !in_array($fuente->motor, ['MySQL', 'MariaDB'], true) || !FuentesService::basePermitida($fuente->nombre_bd)) {
             return null;
         }
 

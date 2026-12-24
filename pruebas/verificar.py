@@ -1396,6 +1396,64 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("REC-01", "Recuperación de contraseña por correo SMTP", "Solicitar y consumir un enlace usando un buzón SMTP de prueba local",
          "Restablecer la contraseña con enlace temporal, revocar credenciales y tratar errores sin revelar cuentas.", recuperacion_cuenta)
 
+    def seguridad_final():
+        ruta = ADM + "configurar-fuente.php"
+        datos = {**fuente_creada["datos"], "nombre": "Base reservada prueba", "habilitada": "1"}
+        for base in ("rkhklybi_QueryBI", "MYSQL", "information_schema", "sys", "performance_schema"):
+            otra_empresa.enviar(ruta, {**datos, "base": base}, 422, "bases del sistema están reservadas")
+        id_conectada = fuente_creada["id_conectada"]
+        id_legacy = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.fuentes_datos (empresa_id,nombre_conexion,motor,host,puerto,nombre_bd,usuario_db,credencial_cifrada,habilitada) "
+            "SELECT empresa_id,'Fuente interna antigua',motor,host,puerto,'rkhklybi_QueryBI',usuario_db,credencial_cifrada,1 "
+            f"FROM rkhklybi_QueryBI.fuentes_datos WHERE id={id_conectada}; SELECT LAST_INSERT_ID();"))
+        detalle = ADM + f"detalle-fuente.php?id={id_legacy}"
+        otra_empresa.pedir(detalle, contiene="Esta base está reservada", excluye="Probar conexión</button>")
+        otra_empresa.enviar(ADM + "probar-fuente.php", {"id": id_legacy}, formulario=detalle)
+        otra_empresa.pedir(detalle, contiene="bases del sistema están reservadas")
+        otra_empresa.pedir(ADM + "fuentes.php?estado=deshabilitadas", contiene="Fuente interna antigua")
+        otra_empresa.pedir(ADM + "fuentes.php?estado=habilitadas", excluye="Fuente interna antigua")
+        otra_empresa.pedir(APP + "consultas.php", excluye="Fuente interna antigua")
+        otra_empresa.enviar(APP + "consultas.php", {"fuente": id_legacy, "pregunta": "¿Cuántos usuarios hay?"}, 422)
+        api = ClienteApi(entorno.url)
+        api.entrar("admin@empresa.test", "Cuenta-Prueba-2026!")
+        verificar(all(f['id'] != id_legacy for f in api.pedir("fuentes")[0]['datos']), "Una fuente reservada apareció en la API.")
+        api.pedir(f"fuentes/{id_legacy}/esquema", 404)
+        api.pedir("consultas", 422, metodo="POST", datos={"fuente_id": id_legacy, "pregunta": "¿Cuántos usuarios hay?"})
+
+        # Verificar que un valor de usuario no puede cerrar el bloque de datos JSON ni ejecutar código.
+        nombre = 'Prueba </script><img src=x>'
+        correo = "seguridad@empresa.test"
+        clave = "z" * 72
+        otra_empresa.enviar(ADM + "usuarios.php" + CREAR, {"nombre": nombre, "correo": correo, "clave": clave, "activo": "1"})
+        persona = Cliente(entorno.url)
+        persona.enviar(LOGIN, {"correo": correo, "clave": clave + "x"}, 200, "No se pudo iniciar sesión")
+        persona.entrar(correo, clave)
+        pagina, cabeceras, _ = persona.pedir(APP + "panel.php", excluye='</script><img src=x>')
+        datos_sesion = re.search(r'<script type="application/json" id="qbi-sesion">(.*?)</script>', pagina, re.S)
+        verificar(datos_sesion is not None and json.loads(datos_sesion[1])['nombre'] == nombre, "Los datos de sesión no preservaron el texto de forma segura.")
+        verificar("script-src 'self'" in cabeceras.get('Content-Security-Policy', '') and 'unsafe-inline' not in cabeceras.get('Content-Security-Policy', '')
+                  and cabeceras.get('X-Frame-Options') == 'DENY' and cabeceras.get('X-Content-Type-Options') == 'nosniff'
+                  and 'no-store' in cabeceras.get('Cache-Control', ''), "Faltan cabeceras de seguridad del panel.")
+
+        # El límite de acceso comparte los intentos fallidos web y API, incluso con correo inexistente.
+        fallo = Cliente(entorno.url)
+        intento = {"correo": "limite-compartido@empresa.test", "clave": "incorrecta"}
+        for _ in range(4):
+            fallo.enviar(LOGIN, intento, 200, "No se pudo iniciar sesión")
+            ClienteApi(entorno.url).pedir("auth/login", 401, metodo="POST", datos=intento)
+        token_csrf = fallo.token(LOGIN)
+        _, cabeceras, _ = fallo.pedir(LOGIN, 429, {"_token": token_csrf, **intento})
+        verificar(cabeceras.get('Retry-After') is not None, "El límite compartido no informa cuándo reintentar.")
+        ClienteApi(entorno.url).pedir("auth/login", 429, metodo="POST", datos=intento)
+        fallo.pedir(LOGIN)
+        token_csrf = persona.token(APP + "consultas.php")
+        for _ in range(20):
+            persona.enviar(APP + "consultas.php", {"fuente": id_legacy, "pregunta": "Consulta bloqueada de prueba"}, 422, token=token_csrf)
+        persona.enviar(APP + "consultas.php", {"fuente": id_legacy, "pregunta": "Consulta bloqueada de prueba"}, 429, token=token_csrf)
+        return "Bases reservadas bloqueadas en registro, conexión, catálogo, consultas y API; bcrypt sin truncamiento, JSON seguro, CSP, no-store y límites web/API comprobados."
+
+    caso("SEG-01", "Seguridad de cuentas, fuentes y respuestas web", "Comprobar restricciones y cabeceras en flujos reales",
+         "Bloquear bases internas y del sistema, intentos abusivos y ejecución de scripts no autorizados.", seguridad_final)
+
     def reimportar():
         consulta_id = consulta_creada["id"]
         anterior = entorno.sql(f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};")

@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\EncabezadosSeguridad::class);
         $middleware->alias([
             'rol' => \App\Http\Middleware\VerificarRol::class,
             'rol.api' => \App\Http\Middleware\VerificarRolApi::class,

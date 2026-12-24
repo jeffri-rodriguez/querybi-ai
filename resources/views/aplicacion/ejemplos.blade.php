@@ -19,10 +19,8 @@
         </noscript>
         <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
         @include('compartido.navegacion')
-        <script>
-            window.QBI_EJEMPLO = {!! json_encode($datosEjemplo,
-                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!};
-        </script>
+        <script type="application/json" id="qbi-ejemplo">{!! json_encode($datosEjemplo,
+                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
             <main id="contenido" class="contenido-app">
                 <span class="rotulo">Demostración / Tienda Demo</span>
                 <a href="consultas.php">

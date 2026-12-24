@@ -1,7 +1,8 @@
 // Funciones compartidas. localStorage pertenece al navegador, no a un servidor.
+const sesionQbi = JSON.parse(document.getElementById('qbi-sesion')?.textContent || 'null');
 const QBI = {
     prefijo: 'querybi-demo-v3-'
-    + (window.QBI_SESION ? window.QBI_SESION.id : 'visitante')
+    + (sesionQbi ? sesionQbi.id : 'visitante')
     + '-',
     temporal: {},
 
@@ -96,7 +97,7 @@ const QBI = {
     },
 
     perfil: function () {
-        const cuenta = window.QBI_SESION;
+        const cuenta = sesionQbi;
 
         if (!cuenta) {
             return {
