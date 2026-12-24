@@ -1470,6 +1470,48 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("UX-01", "Mensajes, navegación y estado de las operaciones", "Abrir formularios y provocar errores de acceso, ruta, CSRF y frecuencia",
          "Conservar códigos HTTP, ofrecer acciones de retorno y mostrar estado visual coherente.", experiencia_usuario)
 
+    def publicacion_produccion():
+        entorno_local = entorno.app / ".env"
+        configuracion = entorno_local.read_text(encoding="utf-8")
+        puerto = puerto_libre()
+        url = f"http://127.0.0.1:{puerto}/"
+        configuracion_prod = re.sub(r"(?m)^APP_ENV=.*$", "APP_ENV=production", configuracion)
+        configuracion_prod = re.sub(r"(?m)^APP_URL=.*$", "APP_URL=" + url.rstrip("/"), configuracion_prod)
+        entorno_local.write_text(configuracion_prod, encoding="utf-8")
+        try:
+            comando([*entorno.php_cli, "artisan", "optimize", "--no-ansi"], cwd=entorno.app)
+            verificacion = comando([*entorno.php_cli, "artisan", "querybi:verificar", "--demo", "--smtp", "--no-ansi"], cwd=entorno.app)
+            verificar("Conexión MySQL/MariaDB de la plataforma" in verificacion
+                      and "OK | Consulta de solo lectura sobre Tienda Demo" in verificacion,
+                      "La comprobación CLI no verificó el entorno de publicación.")
+            with ExitStack() as recursos_publicacion:
+                router = entorno.app / "vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+                iniciar([*entorno.php_cli, "-d", "display_errors=0", "-S", f"127.0.0.1:{puerto}", "-t", str(entorno.app / "public"), str(router)],
+                        entorno.app / "public", entorno.carpeta / "php-publicacion.log", puerto, recursos_publicacion)
+                cliente = Cliente(url)
+                _, cabeceras, _ = cliente.pedir("", 302)
+                verificar(urlsplit(cabeceras['Location']).path == "/presentacion/index.html", "La raíz pública no abre la portada.")
+                cliente.pedir("up")
+                cliente.pedir("presentacion/index.html", contiene="QueryBI AI")
+                cliente.pedir("presentacion/assets/css/estilos.css")
+                cliente.pedir(".env", 404)
+                cliente.pedir("vendor/autoload.php", 404)
+                verificar(cliente.enviar(LOGIN, {"correo": "admin@tienda.test", "clave": "AdminDemo2026!"}) == "/" + APP + "panel.php",
+                          "El ingreso en producción no abrió el panel.")
+                cliente.pedir(APP + "consultas.php")
+                cliente.pedir(ADM + "evaluacion-ia.php", contiene="Evaluación de IA")
+                destino = cliente.enviar(APP + "ejemplos.php", {"ejemplo": "mensual", "accion": "ejecutar"})
+                consulta = id_redireccion(destino, "consulta")
+                detalle = cliente.pedir(APP + f"detalle-consulta.php?consulta={consulta}", contiene="Resultado de la consulta")[0]
+                verificar("visualizacion-consulta" in detalle, "El resultado de producción no contiene su visualización.")
+        finally:
+            entorno_local.write_text(configuracion, encoding="utf-8")
+            comando([*entorno.php_cli, "artisan", "optimize:clear", "--no-ansi"], cwd=entorno.app)
+        return "Modo producción con cachés Laravel, comprobación CLI, raíz pública, privacidad de .env, autenticación, lectura, resultados y visualización comprobados."
+
+    caso("PUB-01", "Instalación optimizada de producción", "Comprobar instalación con document root público y configuración cacheada",
+         "Abrir páginas y ejecutar una lectura en modo producción, conservando archivos internos fuera de la raíz web.", publicacion_produccion)
+
     def reimportar():
         consulta_id = consulta_creada["id"]
         anterior = entorno.sql(f"SELECT pregunta_usuario FROM rkhklybi_QueryBI.historial_consultas WHERE id={consulta_id};")

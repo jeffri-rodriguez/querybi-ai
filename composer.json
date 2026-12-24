@@ -5,6 +5,7 @@
     "description": "Plataforma web de consulta y análisis de datos empresariales.",
     "require": {
         "php": "^8.2",
+        "ext-pdo_mysql": "*",
         "laravel/framework": "^12.0"
     },
     "autoload": {

@@ -152,7 +152,7 @@ Las URLs del avance anterior permanecen disponibles como rutas de Laravel para c
 ### 6.1. Requisitos
 
 - XAMPP para Windows con Apache, PHP y el módulo que el panel llama **MySQL**. En la instalación local del grupo, ese módulo ejecuta MariaDB 10.4.32.
-- Extensiones `PDO` y `pdo_mysql` habilitadas en el PHP de XAMPP.
+- PHP 8.2 o posterior, Composer 2 y extensiones `PDO`, `pdo_mysql` y OpenSSL habilitadas. Ejecutar `composer check-platform-reqs --no-dev` para comprobar las extensiones que requiere el archivo de bloqueo.
 - Navegador con JavaScript, cookies y `localStorage` disponibles para los módulos que los utilizan.
 - Git, si se obtiene o actualiza el código desde el repositorio.
 
@@ -825,36 +825,74 @@ No se deben descartar cambios de otro integrante sin revisarlos.
 
 Las cuentas incluidas en este proyecto son exclusivamente de demostración.
 
-## 13. Publicación por FTP en el servidor del curso
+## 13. Despliegue reproducible y publicación en el servidor del curso
 
-La instalación del curso usa MySQL en Laragon. Confirmar la versión del servicio con `SELECT VERSION()` y comprobar que el servidor web procese PHP, permita sesiones y tenga habilitado `pdo_mysql`.
+La aplicación está preparada para alojarse en Apache con PHP 8.2 o posterior, MySQL/MariaDB y `pdo_mysql`. La raíz web recomendada es el directorio `public/` del proyecto. La entrada y las reglas `.htaccess` de la raíz permiten también la instalación en una subcarpeta de Apache cuando el alojamiento del curso solo proporciona acceso FTP.
 
-### Preparación de datos
+### 13.1. Preparar una versión limpia
 
-1. Entregar `database/sql/scriptBD_compatible.sql` al profesor para que lo importe en MySQL siguiendo la sección 6.2. Deben quedar disponibles `rkhklybi_QueryBI` y `rkhklybi_QueryBI_TiendaDemo`.
-2. Confirmar el host, puerto y credenciales que usará PHP para acceder a la base de la plataforma.
-3. Pedir que se cree la cuenta lectora de Tienda Demo con las sentencias comentadas al final del mismo SQL. La sección 6.7 detalla los permisos y la conexión de esa cuenta.
+Desde la raíz del repositorio en Windows, con Git, Composer y Python 3.9 o posterior en PATH, ejecutar:
 
-### Transferencia de la aplicación
+```powershell
+python .\pruebas\preparar_publicacion.py --destino 'C:\ruta\QueryBI-AI-FTP.zip' --php 'C:\xampp\php\php.exe' --mysql-bin 'C:\xampp\mysql\bin' --resultado 'C:\ruta\verificacion-publicacion.json'
+```
 
-1. Comprobar el funcionamiento local.
-2. Subir por FTP `index.php`, `.htaccess`, `app/`, `bootstrap/`, `config/`, `public/`, `resources/`, `routes/` y `storage/`, junto con `artisan`, `composer.json` y `composer.lock`, conservando la estructura y los archivos `.htaccess`. Instalar las dependencias de Laravel en el destino mediante Composer. Si solo se dispone de FTP, transferir `vendor/` preparado con una versión compatible de PHP y habilitar escritura en `storage/` y `bootstrap/cache/`.
-3. Configurar `.env` en el destino con los datos de ambas bases según las secciones 6.4 y 6.7. Verificar que la fuente de demostración quede asociada a su referencia de lectura según la sección 6.7.
-4. Entregar el README, el SQL y las pruebas junto con el repositorio o por el canal indicado por el profesor. Mantener fuera de la carpeta web esos archivos, `.git` y la configuración privada.
+El script extrae el commit `HEAD` con `git archive`, instala las versiones exactas de `composer.lock`, comprueba PHP y sus extensiones, ejecuta las pruebas automatizadas en una instalación temporal y genera un ZIP con la aplicación y sus dependencias listas para transferir. Si se omiten `--php` y `--mysql-bin`, se prepara el paquete y se comprueban las dependencias; las pruebas de integración pueden ejecutarse por separado con los pasos de la sección 10. El ZIP contiene el identificador del commit, `aplicacion/`, `base-datos/scriptBD_compatible.sql` y este README. Se excluyen `.env`, archivos locales de conexión, historial Git, sesiones, logs y cachés del entorno de construcción.
 
-### Verificación en el destino
+### 13.2. Preparar ambas bases de datos
 
-- Abrir desde otro equipo la URL HTTP o HTTPS asignada por el profesor y comprobar que la raíz del proyecto redirija al inicio.
-- Revisar las cinco páginas públicas y la carga de CSS, JavaScript e imágenes.
-- Ingresar con las cuentas de demostración y comprobar los permisos por rol.
-- Registrar y recuperar una fuente en la base del servidor.
-- Ejecutar una consulta de Tienda Demo para comprobar el resultado y su historial. Guardar el resultado como reporte y descargar el CSV.
-- Probar el cierre de sesión.
-- Comprobar las funciones locales desde el navegador utilizado en la demostración.
+1. Confirmar la versión de PHP y MySQL/MariaDB en el servidor del curso. En una instalación existente, respaldar las dos bases antes de ejecutar cualquier actualización.
+2. Importar `base-datos/scriptBD_compatible.sql` mediante phpMyAdmin o la cuenta administradora del servidor. El script crea y actualiza las tablas de `rkhklybi_QueryBI` y `rkhklybi_QueryBI_TiendaDemo`, conserva los datos existentes y crea las cuentas de demostración cuando corresponde. Si el grupo no dispone de permisos de creación de bases o usuarios, solicitar la importación y los permisos al profesor.
+3. Crear la cuenta de lectura de Tienda Demo según las sentencias `CREATE USER` y `GRANT SELECT` comentadas al final del SQL y la sección 6.7. Usar una clave propia, independiente de la cuenta que escribe en la plataforma. Verificar que el host, puerto, base y usuario registrados en la fuente de demostración y los valores `TIENDA_DEMO_*` correspondan al servidor. Si el usuario real es distinto al registrado, usar `TIENDA_DEMO_REGISTERED_USERNAME`.
 
-La URL publicada tiene su propio almacenamiento local en cada navegador. Las preguntas, resultados y reportes persistidos se recuperan de MySQL al ingresar con la cuenta correspondiente.
+### 13.3. Configurar la aplicación
 
-GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa PHP ni ejecuta el acceso y las operaciones de servidor de esta aplicación.
+Si el servidor dispone de SSH o terminal, instalar las dependencias en la raíz del proyecto con `composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction`. Si solo dispone de FTP, utilizar las dependencias ya instaladas en la carpeta `aplicacion/` del ZIP.
+
+Crear un archivo `.env` privado a partir de `.env.example` y completar estos ajustes **en el servidor**:
+
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://dominio-del-servidor/querybi-ai
+SESSION_DRIVER=file
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
+```
+
+Usar como `APP_URL` la URL base asignada, incluyendo su subcarpeta si existe. En una URL sin HTTPS, `SESSION_SECURE_COOKIE` debe ser `false` para que funcione el ingreso; limitar esa instalación a los datos y cuentas de demostración. Utilizar HTTPS para una instalación que procese información real. Completar `DB_*`, `TIENDA_DEMO_*`, `GEMINI_API_KEY` y `GEMINI_MODEL` con las credenciales y modelo autorizados. Configurar SMTP según la sección 8.12 cuando exista un servicio de correo disponible. Mantener `APP_DEBUG=false`.
+
+En una instalación nueva, generar una `APP_KEY` única con `php artisan key:generate`. Si solo hay FTP, generar la clave en una copia local privada de la instalación y trasladarla al `.env` de destino. Al actualizar una instalación de Laravel existente, conservar su `APP_KEY` para que las credenciales cifradas de sus fuentes sigan siendo utilizables. Conservar también su `.env` y modificar solo los valores que deban cambiar.
+
+### 13.4. Transferir por FTP y comprobar permisos
+
+1. Extraer el ZIP y subir únicamente el contenido de `aplicacion/` a la carpeta asignada, conservando archivos ocultos como `.htaccess`. Utilizar SFTP o FTPS para transferir credenciales y archivos privados. Mantener el SQL y README fuera de la raíz web.
+2. Si puede configurarse el sitio, indicar `public/` como raíz web y mantener el resto del proyecto fuera de la exposición HTTP. Si el curso utiliza la carpeta del proyecto como raíz de una subcarpeta en Apache, habilitar `mod_rewrite`, `AllowOverride` y las reglas `.htaccess`. Comprobar que `.env`, `vendor/autoload.php`, `config/database.php` y `storage/logs/laravel.log` responden 403 o 404 desde la URL pública antes de introducir credenciales reales.
+3. Otorgar permisos de escritura al proceso de PHP en `storage/` y `bootstrap/cache/`; los demás archivos de código y `.env` deben tener los permisos mínimos adecuados. No transferir sesiones, logs ni cachés de otra instalación.
+
+Con terminal disponible, ejecutar desde la raíz del proyecto, después de configurar las bases y el `.env`:
+
+```powershell
+php artisan config:clear
+php artisan migrate --force
+php artisan querybi:verificar --demo --ia
+php artisan optimize
+```
+
+`querybi:verificar` comprueba el entorno, la clave de Laravel, los permisos de escritura, el esquema de la plataforma y la configuración de Gemini y SMTP; la opción `--demo` ejecuta una lectura autorizada de Tienda Demo. `--ia` y `--smtp` permiten exigir que esos servicios estén configurados, respectivamente. La configuración se comprueba sin mostrar credenciales ni consumir solicitudes de IA o correo. Si el servidor solo admite FTP, el SQL unificado ya contiene el esquema final necesario y las comprobaciones se realizan desde el navegador. Las migraciones se pueden registrar posteriormente con Artisan cuando se disponga de terminal.
+
+### 13.5. Verificación final desde la URL publicada
+
+- Abrir `/up`, la raíz de la aplicación y las páginas públicas; verificar que carguen los recursos visuales.
+- Ingresar con los roles de demostración, comprobar los permisos y verificar el cierre de sesión.
+- Seleccionar Tienda Demo en Consultas, enviar una pregunta real con Gemini, confirmar SQL validado, resultados e historial. Guardar un reporte y descargar su CSV.
+- Abrir Evaluación de IA con el administrador de Tienda Demo y ejecutar una estrategia; revisar sus métricas y la descarga de traza.
+- Verificar una solicitud autenticada de la API REST; la sección API del README describe las rutas y respuestas.
+- Probar cambio de contraseña con una cuenta de prueba y recuperación si se configuró SMTP. El entorno local automatizado utiliza un buzón SMTP simulado.
+- Confirmar que el servidor deniega las rutas internas del proyecto y que la aplicación conserva la separación de datos entre cuentas y empresas.
+
+El sitio publicado utiliza sus propias sesiones y preferencias locales por navegador. Los resultados, historial, reportes y evaluaciones se guardan en la base de datos de la instalación. GitHub contiene el código versionado; para ejecutar QueryBI AI se necesita un servidor PHP/MySQL con la configuración anterior.
 
 ## 14. Problemas frecuentes
 
