@@ -53,9 +53,10 @@ def main():
     parser.add_argument('--temporal', type=Path, help='Directorio existente para el entorno temporal.')
     parser.add_argument('--php', type=Path, help='PHP de XAMPP para ejecutar las pruebas de integración.')
     parser.add_argument('--mysql-bin', type=Path, help='Binarios de MySQL/MariaDB para ejecutar las pruebas.')
+    parser.add_argument('--sql-anterior', type=Path, help='SQL de un avance anterior para probar la actualización y conservación de datos.')
     parser.add_argument('--resultado', type=Path, help='Archivo JSON de evidencia de las pruebas.')
     opciones = parser.parse_args()
-    if bool(opciones.php) != bool(opciones.mysql_bin) or opciones.resultado and not opciones.php:
+    if bool(opciones.php) != bool(opciones.mysql_bin) or (opciones.resultado or opciones.sql_anterior) and not opciones.php:
         parser.error('Indica --php y --mysql-bin juntos para verificar la instalación limpia.')
     destino = opciones.destino.resolve()
     if destino.suffix.lower() != '.zip' or destino.exists():
@@ -84,6 +85,8 @@ def main():
         if opciones.php:
             pruebas = [sys.executable, '-X', 'utf8', codigo / 'pruebas/verificar.py',
                        '--php', opciones.php.resolve(), '--mysql-bin', opciones.mysql_bin.resolve(), '--temporal', carpeta.parent]
+            if opciones.sql_anterior:
+                pruebas += ['--sql-anterior', opciones.sql_anterior.resolve()]
             if opciones.resultado:
                 pruebas += ['--resultado', opciones.resultado.resolve()]
             ejecutar(pruebas, codigo)

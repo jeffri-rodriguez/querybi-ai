@@ -4,7 +4,7 @@
 -- La importacion usa una sola sesion; desactivar la opcion de interrupcion parcial.
 -- Las sentencias indican la base de cada tabla, sin depender de la seleccion de phpMyAdmin.
 -- Crea rkhklybi_QueryBI y rkhklybi_QueryBI_TiendaDemo con permisos de creacion y actualizacion.
--- Instala las bases nuevas y actualiza el esquema del primer avance.
+-- Version final de QueryBI AI: instala bases nuevas y actualiza las del avance anterior.
 -- Conserva los registros existentes y carga ejemplos solo en los esquemas vacios.
 -- Detener la importacion ante cualquier error. Para actualizar, ver README.
 -- CHECK sin nombre admite MySQL 5.7, que analiza estas reglas pero las ignora.
@@ -659,23 +659,27 @@ WHERE @qbi_cargar_plataforma
   AND k.TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo' AND k.REFERENCED_TABLE_SCHEMA='rkhklybi_QueryBI_TiendaDemo'
 ORDER BY k.CONSTRAINT_NAME,k.ORDINAL_POSITION;
 
--- Sin actividad operativa precargada:
--- historial_consultas, resultados_consulta y reportes permanecen vacios.
+-- Sin actividad operativa precargada. Las consultas, resultados, reportes,
+-- evaluaciones y tokens se crean mediante la aplicacion.
 COMMIT;
 
 -- 5. COMPROBACIONES DE INSTALACION Y ACTUALIZACION.
--- Deben aparecer las seis columnas y el RUC debe mostrar IS_NULLABLE = NO.
+-- Deben aparecer las once columnas y el RUC debe mostrar IS_NULLABLE = NO.
 SELECT TABLE_NAME, COLUMN_NAME, IS_NULLABLE
 FROM information_schema.COLUMNS
 WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI'
   AND (TABLE_NAME, COLUMN_NAME) IN (
       ('empresas', 'ruc'), ('esquema_columnas', 'tipo_dato'),
       ('historial_consultas', 'pregunta_usuario'), ('historial_consultas', 'sql_generado'),
-      ('historial_consultas', 'fecha_consulta'), ('historial_consultas', 'ejemplo_clave')
+      ('historial_consultas', 'fecha_consulta'), ('historial_consultas', 'ejemplo_clave'),
+      ('fuentes_datos', 'credencial_cifrada'), ('historial_consultas', 'modelo_ia'),
+      ('historial_consultas', 'metodo_ia'), ('historial_consultas', 'duracion_generacion_ms'),
+      ('historial_consultas', 'sql_ejecutado')
   )
 ORDER BY TABLE_NAME, ORDINAL_POSITION;
 
--- Deben aparecer 10 tablas de plataforma y 8 tablas empresariales.
+-- Deben aparecer 12 tablas de plataforma y 8 tablas empresariales.
+-- Puede existir ademas migrations de Laravel si se ejecuto Artisan anteriormente.
 SELECT TABLE_SCHEMA,COUNT(*) AS tablas
 FROM information_schema.TABLES
 WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE'
@@ -722,13 +726,20 @@ JOIN rkhklybi_QueryBI_TiendaDemo.ventas v ON v.id=d.venta_id
 WHERE v.fecha_venta >= '2025-01-01' AND v.fecha_venta < '2025-04-01'
 GROUP BY p.id,p.nombre_producto ORDER BY unidades DESC,p.nombre_producto LIMIT 5;
 
--- Estas tres cantidades deben ser 0 al terminar una instalacion nueva.
+-- Estas seis cantidades deben ser 0 al terminar una instalacion nueva.
+-- Al actualizar, deben mantenerse los registros preexistentes.
 SELECT 'historial_consultas' AS tabla,COUNT(*) AS registros
 FROM rkhklybi_QueryBI.historial_consultas
 UNION ALL
 SELECT 'resultados_consulta',COUNT(*) FROM rkhklybi_QueryBI.resultados_consulta
 UNION ALL
-SELECT 'reportes',COUNT(*) FROM rkhklybi_QueryBI.reportes;
+SELECT 'reportes',COUNT(*) FROM rkhklybi_QueryBI.reportes
+UNION ALL
+SELECT 'evaluaciones_ia',COUNT(*) FROM rkhklybi_QueryBI.evaluaciones_ia
+UNION ALL
+SELECT 'tokens_api',COUNT(*) FROM rkhklybi_QueryBI.tokens_api
+UNION ALL
+SELECT 'tokens_recuperacion',COUNT(*) FROM rkhklybi_QueryBI.tokens_recuperacion;
 
 -- Restaurar la configuracion general de la sesion usada para importar.
 SET SESSION sql_mode = @QUERYBI_SQL_MODE_ANTERIOR;

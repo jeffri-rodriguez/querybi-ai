@@ -51,6 +51,8 @@ def comando(args, entrada=None, cwd=None, segundos=45):
     )
     if proceso.returncode:
         detalle = proceso.stderr.decode("utf-8", errors="replace").strip()
+        if not detalle and list(map(str, args[1:3])) in (["artisan", "optimize"], ["artisan", "querybi:verificar"], ["artisan", "optimize:clear"]):
+            detalle = proceso.stdout.decode("utf-8", errors="replace").strip()
         raise RuntimeError(detalle or f"Falló {Path(args[0]).name} ({proceso.returncode}).")
     return proceso.stdout.decode("utf-8", errors="replace").strip()
 
@@ -133,6 +135,8 @@ class Entorno:
         self.app.mkdir(parents=True)
         shutil.copy2(PROYECTO / "index.php", self.app / "index.php")
         shutil.copy2(PROYECTO / "artisan", self.app / "artisan")
+        shutil.copy2(PROYECTO / "composer.json", self.app / "composer.json")
+        shutil.copy2(PROYECTO / "composer.lock", self.app / "composer.lock")
         verificar((PROYECTO / "vendor" / "autoload.php").is_file(),
                   "Ejecuta composer install antes de las pruebas.")
         for nombre in ("app", "bootstrap", "config", "database", "public", "resources", "routes", "vendor"):
@@ -340,9 +344,33 @@ def probar(entorno, opciones, casos):
         print(f"{codigo} | Aprobado | {registro['obtenido']}", flush=True)
 
     def instalar():
+        capturas_anteriores = {}
         if opciones.sql_anterior:
             entorno.sql(opciones.sql_anterior.read_bytes())
+            # Representa actividad real ya almacenada por la versión anterior.
+            id_anterior = int(entorno.sql("INSERT INTO rkhklybi_QueryBI.historial_consultas "
+                "(empresa_id,usuario_id,fuente_id,pregunta_usuario,tipo,estado,estado_validacion,sql_generado) "
+                "VALUES (1,2,1,'Consulta conservada del avance anterior','pregunta','Completada','Valida','SELECT id FROM ventas'); SELECT LAST_INSERT_ID();"))
+            entorno.sql("INSERT INTO rkhklybi_QueryBI.resultados_consulta (consulta_id,columnas,filas,filas_guardadas) "
+                f"VALUES ({id_anterior},'[\"id\"]','[[1]]',1); "
+                "INSERT INTO rkhklybi_QueryBI.reportes (consulta_id,titulo) "
+                f"VALUES ({id_anterior},'Reporte conservado del avance anterior');")
+            consultas_integridad = {
+                "empresas": "SELECT id,nombre_empresa,correo_contacto,ruc,estado FROM rkhklybi_QueryBI.empresas ORDER BY id;",
+                "usuarios": "SELECT id,nombre,email,SHA2(password,256),rol,activo FROM rkhklybi_QueryBI.usuarios ORDER BY id;",
+                "fuentes": "SELECT id,empresa_id,host,puerto,nombre_bd,usuario_db,referencia_credencial,habilitada FROM rkhklybi_QueryBI.fuentes_datos ORDER BY id;",
+                "metadatos": "SELECT id,fuente_id,nombre_columna,tipo_dato,habilitada FROM rkhklybi_QueryBI.esquema_columnas ORDER BY id;",
+                "relaciones": "SELECT id,fuente_id,nombre_restriccion,posicion,columna_referenciada_id,columna_foranea_id,habilitada FROM rkhklybi_QueryBI.esquema_relaciones ORDER BY id;",
+                "historial": f"SELECT id,pregunta_usuario,estado,sql_generado FROM rkhklybi_QueryBI.historial_consultas WHERE id={id_anterior};",
+                "resultado": f"SELECT columnas,filas,filas_guardadas FROM rkhklybi_QueryBI.resultados_consulta WHERE consulta_id={id_anterior};",
+                "reporte": f"SELECT consulta_id,titulo FROM rkhklybi_QueryBI.reportes WHERE consulta_id={id_anterior};",
+                "ventas": "SELECT id,fecha_venta,total_importe FROM rkhklybi_QueryBI_TiendaDemo.ventas ORDER BY id;",
+            }
+            capturas_anteriores = {nombre: entorno.sql(consulta) for nombre, consulta in consultas_integridad.items()}
         entorno.sql(ARCHIVO_SQL.read_bytes())
+        if opciones.sql_anterior:
+            for nombre, consulta in consultas_integridad.items():
+                verificar(entorno.sql(consulta) == capturas_anteriores[nombre], f"La actualización del avance anterior alteró {nombre}.")
         cantidad = entorno.sql(
             "SELECT COUNT(*) FROM information_schema.TABLES "
             "WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE';"
@@ -375,7 +403,8 @@ def probar(entorno, opciones, casos):
         verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='tokens_recuperacion';") == "1",
                   "La migración de Laravel no creó los tokens de recuperación.")
         entorno.configurar_lector()
-        return f"20 tablas, migraciones de credenciales, IA, API, evaluación y recuperación, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+        modo = "Actualización del avance anterior con registros conservados" if opciones.sql_anterior else "Instalación nueva"
+        return f"{modo}: 20 tablas, migraciones de credenciales, IA, API, evaluación y recuperación, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
     caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
          "Ambos esquemas, 20 tablas y RUC obligatorio.", instalar)
