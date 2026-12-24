@@ -74,6 +74,17 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.tokens_api (
     CONSTRAINT fk_tokens_api_usuario FOREIGN KEY (usuario_id) REFERENCES rkhklybi_QueryBI.usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.tokens_recuperacion (
+    usuario_id INT UNSIGNED PRIMARY KEY,
+    huella CHAR(64) NOT NULL COMMENT 'SHA-256 del enlace de recuperacion',
+    correo VARCHAR(120) NOT NULL,
+    creado_en DATETIME NOT NULL,
+    expira_en DATETIME NOT NULL,
+    UNIQUE KEY uq_tokens_recuperacion_huella (huella),
+    CONSTRAINT fk_tokens_recuperacion_usuario FOREIGN KEY (usuario_id) REFERENCES rkhklybi_QueryBI.usuarios(id) ON DELETE CASCADE,
+    CHECK (expira_en > creado_en)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.fuentes_datos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NOT NULL,

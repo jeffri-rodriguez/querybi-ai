@@ -10,6 +10,7 @@ use App\Http\Controllers\GestionController;
 use App\Http\Controllers\PanelController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\PublicoController;
+use App\Http\Controllers\RecuperacionController;
 use App\Http\Controllers\ReportesController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,8 +18,12 @@ Route::get('/', static fn () => redirect()->route('publico.inicio', status: 302)
 
 Route::prefix('presentacion')->group(function () {
     Route::get('index.html', [PublicoController::class, 'inicio'])->name('publico.inicio');
+    Route::match(['get', 'post'], 'paginas/recuperar-contrasena.html', [RecuperacionController::class, 'solicitar'])
+        ->middleware('throttle:recuperar')->name('acceso.recuperar');
+    Route::match(['get', 'post'], 'paginas/restablecer-contrasena.html', [RecuperacionController::class, 'restablecer'])
+        ->middleware('throttle:restablecer')->name('acceso.restablecer');
     Route::get('paginas/{pagina}.html', [PublicoController::class, 'pagina'])
-        ->whereIn('pagina', ['producto', 'como-funciona', 'nosotros', 'ayuda', 'recuperar-contrasena'])->name('publico.pagina');
+        ->whereIn('pagina', ['producto', 'como-funciona', 'nosotros', 'ayuda'])->name('publico.pagina');
 
     Route::match(['get', 'post'], 'acceso/login.php', [AccesoController::class, 'login'])->name('login');
     Route::post('acceso/salir.php', [AccesoController::class, 'salir'])->name('logout');

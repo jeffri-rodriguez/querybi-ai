@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Información de acceso | QueryBI AI</title>
+    <title>Recuperar contraseña | QueryBI AI</title>
 
     <link rel="icon" href="../assets/imagenes/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="../assets/css/estilos.css">
@@ -36,25 +36,26 @@
 
             <h1>Recuperación de acceso</h1>
 
-            <p>
-                Para recuperar el acceso a tu cuenta, comunícate con el
-                administrador de tu empresa.
-            </p>
+            <p>Escribe el correo asociado a tu cuenta para recibir un enlace de recuperación de un solo uso, válido durante 30 minutos.</p>
 
-            <p>
-                Si aún no tienes una cuenta o la tuya está deshabilitada,
-                solicita su habilitación a esa misma persona.
-            </p>
+            @if(session('recuperacion_mensaje'))
+                <p class="mensaje" role="status">{{ session('recuperacion_mensaje') }}</p>
+                <p>Revisa también el correo no deseado. Si no llega el mensaje, comunícate con el administrador de tu organización.</p>
+            @endif
+            @if(!$disponible)
+                <p class="aviso">El servicio de envío de correo todavía no está configurado. Comunícate con el administrador de tu organización para recuperar el acceso.</p>
+            @endif
+            <form action="{{ route('acceso.recuperar') }}" method="post">
+                @csrf
+                <div class="campo">
+                    <label for="correo">Correo de acceso</label>
+                    <input id="correo" name="correo" type="email" value="{{ $correo }}" maxlength="120" required autocomplete="email">
+                </div>
+                @if($error !== '') <p class="mensaje error" role="alert">{{ $error }}</p> @endif
+                <button class="boton" type="submit" @disabled(!$disponible)>Enviar enlace de recuperación</button>
+            </form>
 
-            <p>
-                Por seguridad, esta página no solicita contraseñas
-                ni envía correos.
-            </p>
-
-            <div class="acciones">
-                <a class="boton" href="../acceso/login.php">Volver al ingreso</a>
-                <a href="../paginas/ayuda.html">Consultar ayuda</a>
-            </div>
+            <a class="enlace-regreso" href="../acceso/login.php">Volver al ingreso</a>
         </section>
     </main>
 

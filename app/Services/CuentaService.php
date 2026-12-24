@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Empresa;
 use App\Models\TokenApi;
+use App\Models\TokenRecuperacion;
 use App\Models\Usuario;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -112,5 +113,6 @@ class CuentaService
     private function revocarCredenciales(Usuario $usuario): void
     {
         TokenApi::query()->where('usuario_id', $usuario->id)->delete();
+        TokenRecuperacion::query()->whereKey($usuario->id)->delete();
     }
 }

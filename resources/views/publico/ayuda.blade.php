@@ -100,7 +100,7 @@
                             <details data-ayuda-pregunta><summary>¿Qué puede hacer un usuario de empresa?</summary><p>Puede realizar preguntas sobre fuentes autorizadas, explorar ejemplos y resultados, revisar su historial y gestionar sus reportes. La configuración de fuentes, esquema y usuarios corresponde al administrador empresarial.</p></details>
                             <details data-ayuda-pregunta><summary>¿Qué puede hacer el administrador de empresa?</summary><p>Prepara las fuentes, configura el esquema disponible y gestiona los usuarios de su organización. También dispone del espacio de consulta para realizar preguntas y revisar análisis.</p></details>
                             <details data-ayuda-pregunta><summary>¿Cuál es la función del superadministrador?</summary><p>Gestiona el espacio general de la plataforma, las empresas y sus administradores. Su panel es diferente del espacio de análisis y de la administración interna de cada empresa.</p></details>
-                            <details data-ayuda-pregunta><summary>¿Qué hago si olvidé mi contraseña?</summary><p>Consulta la opción de <a href="recuperar-contrasena.html">recuperación de acceso</a> disponible desde el ingreso. Si necesitas ayuda con tu cuenta empresarial, comunícate con el administrador de tu organización.</p></details>
+                            <details data-ayuda-pregunta><summary>¿Qué hago si olvidé mi contraseña?</summary><p>Solicita un enlace de un solo uso desde <a href="recuperar-contrasena.html">recuperación de acceso</a> indicando el correo de tu cuenta. Si necesitas ayuda con tu cuenta empresarial, comunícate con el administrador de tu organización.</p></details>
                         </div>
                     </section>
 

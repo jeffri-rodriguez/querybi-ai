@@ -49,6 +49,10 @@
                 dependen de tus permisos.
             </p>
 
+            @if(session('acceso_mensaje'))
+                <p class="mensaje" role="status">{{ session('acceso_mensaje') }}</p>
+            @endif
+
             <form action="login.php" method="post">
                 @csrf
 

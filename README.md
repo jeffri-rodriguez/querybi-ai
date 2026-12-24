@@ -12,7 +12,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 
 | Componente | Estado técnico actual |
 |---|---|
-| Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros, Ayuda e información de recuperación servidos por Laravel y Blade |
+| Sitio público principal | Inicio, Producto, Cómo funciona, Nosotros, Ayuda y recuperación de acceso servidos por Laravel y Blade |
 | Navegación pública | Enlaces, menú móvil y accesos al login |
 | Ejemplo público de Inicio | Tres ejemplos ilustrativos: ventas, productos y ciudades; resultados y SQL preparados |
 | Centro de ayuda | 20 preguntas por temas, búsqueda local, coincidencias sin distinguir tildes o mayúsculas y mensaje sin resultados |
@@ -31,7 +31,7 @@ La interfaz pública y los módulos de administración y análisis mantienen las
 | Empresas y administradores | Registro, detalle, edición y activación o desactivación persistentes, a cargo del superadministrador |
 | Usuarios empresariales | Gestión de cuentas de acceso persistentes por el administrador de cada empresa |
 | Mi perfil | Edición persistente de nombre y correo, contraseña y preferencias locales de presentación |
-| Recuperación y cambio de contraseña | Cambio de contraseña disponible; recuperación por correo pendiente |
+| Recuperación y cambio de contraseña | Cambio de contraseña y recuperación por enlace SMTP temporal de un solo uso |
 | Registro autónomo de empresas | Pendiente |
 | Conexión efectiva a fuentes empresariales | Consultas dinámicas y predefinidas mediante conexiones MySQL/MariaDB de lectura |
 | Generación de SQL con IA | Google Gemini con contexto autorizado, validación de SQL y registro del modelo y tiempo |
@@ -164,7 +164,7 @@ Las URLs del avance anterior permanecen disponibles como rutas de Laravel para c
 
 #### Instalación nueva
 
-El script crea `rkhklybi_QueryBI` con once tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+El script crea `rkhklybi_QueryBI` con doce tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
 
 Si una instalación ya tiene datos bajo nombres de bases distintos, exportar ambas bases y migrar los datos que se quieran conservar antes de apuntar la aplicación a los esquemas nuevos.
 
@@ -189,11 +189,12 @@ Si una instalación ya tiene datos bajo nombres de bases distintos, exportar amb
 | `rkhklybi_QueryBI` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
 | `rkhklybi_QueryBI_TiendaDemo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
-La plataforma contiene once tablas:
+La plataforma contiene doce tablas:
 
 - `empresas`
 - `usuarios`
 - `tokens_api`
+- `tokens_recuperacion`
 - `fuentes_datos`
 - `esquema_tablas`
 - `esquema_columnas`
@@ -251,7 +252,7 @@ CACHE_STORE=file
 
 Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes los metadatos de generación de IA y SQL ejecutado del historial y las tablas `tokens_api` y `evaluaciones_ia`.
+La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes los metadatos de generación de IA y SQL ejecutado del historial y las tablas `tokens_api`, `evaluaciones_ia` y `tokens_recuperacion`.
 
 Conservar el valor de `APP_KEY` de la instalación. Laravel lo utiliza para cifrar y recuperar las credenciales de fuentes.
 
@@ -514,7 +515,11 @@ a su cuenta; se conservan las de otras cuentas y otras aplicaciones.
 
 Para cambiar la contraseña, el usuario introduce la actual y confirma una nueva de al menos ocho caracteres y hasta 72 bytes. La contraseña se guarda con bcrypt. Al cambiar correo o contraseña se invalidan las demás sesiones web al solicitar una página protegida y se revocan los tokens de API. La sesión que realizó el cambio se renueva. Las sesiones iniciadas con versiones anteriores sin huella de credenciales deben volver a iniciar sesión.
 
-La recuperación por correo sigue pendiente de integración.
+Desde Ingresar, **Recuperar acceso** permite solicitar un enlace por correo. Las solicitudes para cuentas válidas, inexistentes o deshabilitadas reciben la misma respuesta pública. El enlace aleatorio de 256 bits caduca a los 30 minutos, se almacena únicamente su huella SHA-256 y se invalida al utilizarlo, emitir otro enlace o modificar las credenciales de la cuenta. Se limita la frecuencia de las solicitudes y cada cuenta espera un minuto entre envíos. El restablecimiento revoca las sesiones anteriores y los tokens API.
+
+Para habilitar la entrega, configurar un servidor SMTP en el `.env` privado (los nombres de las variables están en `.env.example`). `APP_URL` debe ser la URL base accesible de la aplicación, incluida su subcarpeta. Por ejemplo, en Apache de XAMPP `APP_URL=http://localhost/querybi-ai`. En producción utilizar HTTPS y el dominio de despliegue. La URL del enlace se construye a partir de esta configuración.
+
+Completar `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` y `MAIL_FROM_NAME` con los datos del proveedor. Para un SMTP local de pruebas sin autenticación, dejar usuario y contraseña vacíos. Si el proveedor requiere SMTPS, configurar `MAIL_SCHEME=smtps`; para SMTP con STARTTLS utilizar `smtp`. Ejecutar `php artisan config:clear` después de modificar el `.env`. Las direcciones `.test` son ficticias y pueden recibir mensajes en el buzón simulado de la suite, no en un servidor público. La suite de integración prueba el correo con un servidor SMTP temporal en localhost.
 
 ### 8.13. Evaluación de IA
 
@@ -862,7 +867,7 @@ GitHub almacena el código y su historial. GitHub Pages por sí solo no procesa 
 | Una fuente nueva tiene el esquema vacío | Abrir Esquema y permisos y registrar sus tablas, campos y relaciones |
 | No aparecen preguntas o reportes en otro equipo | Confirmar que se accedió a la misma instalación y con la misma cuenta |
 | Una cuenta registrada no puede ingresar | Revisar que el correo, la contraseña y los estados de la cuenta y la empresa sean correctos |
-| La recuperación no envía un correo | El envío y el cambio de contraseña todavía no están integrados |
+| La recuperación no envía un correo | Comprobar APP_URL, configuración SMTP privada, remitente, disponibilidad del servidor y carpeta de correo no deseado |
 | Abrir archivos compartidos o de configuración devuelve acceso denegado | Son archivos internos; se utilizan a través de las páginas de la aplicación |
 
 ## 15. Equipo

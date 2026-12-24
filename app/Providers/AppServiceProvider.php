@@ -33,6 +33,14 @@ class AppServiceProvider extends ServiceProvider
         });
         RateLimiter::for('cuenta', fn (Request $request) => $request->isMethod('post')
             ? Limit::perMinute(12)->by($request->user()?->id ?? $request->ip()) : Limit::none());
+        RateLimiter::for('recuperar', function (Request $request) {
+            if (!$request->isMethod('post')) return Limit::none();
+            $correo = $request->input('correo');
+            $correo = is_string($correo) ? strtolower(trim(substr($correo, 0, 120))) : '';
+            return [Limit::perMinute(20)->by($request->ip()), Limit::perMinute(5)->by(hash('sha256', $correo))];
+        });
+        RateLimiter::for('restablecer', fn (Request $request) => $request->isMethod('post')
+            ? Limit::perMinute(15)->by($request->ip()) : Limit::none());
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?? $request->ip()));
         RateLimiter::for('api-consultas', fn (Request $request) => Limit::perMinute(10)->by($request->user()?->id ?? $request->ip()));
     }

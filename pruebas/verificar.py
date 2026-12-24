@@ -16,6 +16,10 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
+import threading
+from email import policy
+from email.parser import BytesParser
 import subprocess
 import tempfile
 import time
@@ -85,6 +89,42 @@ def detener(proceso):
         proceso.wait(timeout=5)
 
 
+class SmtpPrueba(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.wfile.write(b"220 localhost SMTP de pruebas\r\n")
+        while linea := self.rfile.readline():
+            orden = linea.upper()
+            if orden.startswith((b"EHLO ", b"HELO ")):
+                self.wfile.write(b"250 localhost\r\n")
+            elif orden.startswith(b"MAIL FROM:"):
+                self.wfile.write(b"250 OK\r\n")
+            elif orden.startswith(b"RCPT TO:"):
+                self.wfile.write(b"550 Destinatario rechazado por la prueba\r\n" if self.server.rechazar else b"250 OK\r\n")
+            elif orden.startswith(b"DATA"):
+                self.wfile.write(b"354 Fin con punto\r\n")
+                contenido = []
+                while dato := self.rfile.readline():
+                    if dato == b".\r\n":
+                        break
+                    contenido.append(dato[1:] if dato.startswith(b"..") else dato)
+                self.server.mensajes.append(BytesParser(policy=policy.default).parsebytes(b"".join(contenido)))
+                self.wfile.write(b"250 Mensaje capturado\r\n")
+            elif orden.startswith(b"QUIT"):
+                self.wfile.write(b"221 Adios\r\n")
+                return
+            else:
+                self.wfile.write(b"250 OK\r\n")
+
+
+class BuzonPrueba(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), SmtpPrueba)
+        self.mensajes = []
+        self.rechazar = False
+
+
 class Entorno:
     def __init__(self, opciones, carpeta, recursos):
         self.carpeta = carpeta
@@ -145,19 +185,26 @@ class Entorno:
             verificar(dll.is_file(), "Habilita pdo_mysql en el PHP que usará la prueba.")
             php_cli.extend(["-n", "-d", f"extension_dir={dll.parent}", "-d", "extension=pdo_mysql"])
         self.php_cli = php_cli
+        self.buzon = BuzonPrueba()
+        recursos.callback(self.buzon.server_close)
+        hilo_buzon = threading.Thread(target=self.buzon.serve_forever, daemon=True)
+        hilo_buzon.start()
+        recursos.callback(self.buzon.shutdown)
+        puerto = puerto_libre()
+        verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
+        self.url = f"http://127.0.0.1:{puerto}{PREFIJO_WEB}"
         clave_app = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
         (self.app / ".env").write_text(
             f'APP_NAME="QueryBI AI"\nAPP_ENV=testing\nAPP_KEY=base64:{clave_app}\nAPP_DEBUG=false\n'
             f'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT={self.puerto_db}\n'
             'DB_DATABASE=rkhklybi_QueryBI\nDB_USERNAME=root\nDB_PASSWORD=\n'
-            'SESSION_DRIVER=file\nCACHE_STORE=file\nAPP_LOCALE=es\nGEMINI_API_KEY=\n', encoding="utf-8",
+            'SESSION_DRIVER=file\nCACHE_STORE=file\nAPP_LOCALE=es\nGEMINI_API_KEY=\n'
+            f'APP_URL={self.url.rstrip("/")}\nMAIL_MAILER=smtp\nMAIL_SCHEME=smtp\nMAIL_HOST=127.0.0.1\nMAIL_PORT={self.buzon.server_address[1]}\n'
+            'MAIL_FROM_ADDRESS=no-reply@querybi.test\nMAIL_FROM_NAME="QueryBI AI"\n', encoding="utf-8",
         )
-        puerto = puerto_libre()
-        verificar(puerto != self.puerto_db, "No se pudieron reservar puertos separados para PHP y la base.")
         iniciar([*php_cli, "-d", f"session.save_path={self.sesiones}", "-d", "display_errors=0",
                  "-S", f"127.0.0.1:{puerto}", "-t", str(self.web), str(PROYECTO / "pruebas" / "router.php")],
                 self.app, carpeta / "php.log", puerto, recursos)
-        self.url = f"http://127.0.0.1:{puerto}{PREFIJO_WEB}"
 
     def sql(self, entrada):
         if isinstance(entrada, str):
@@ -300,7 +347,7 @@ def probar(entorno, opciones, casos):
             "SELECT COUNT(*) FROM information_schema.TABLES "
             "WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE';"
         )
-        verificar(cantidad == "19", "La importación no produjo las 19 tablas previstas.")
+        verificar(cantidad == "20", "La importación no produjo las 20 tablas previstas.")
         verificar(entorno.sql(
             "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
@@ -313,7 +360,7 @@ def probar(entorno, opciones, casos):
                       "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms','sql_ejecutado');")
         verificar(entorno.sql(columnas_ia) == "4", "El script no creó los metadatos de IA y SQL ejecutado.")
         # Simular el esquema anterior y comprobar las migraciones de Laravel.
-        entorno.sql("DROP TABLE rkhklybi_QueryBI.evaluaciones_ia; DROP TABLE rkhklybi_QueryBI.tokens_api; ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
+        entorno.sql("DROP TABLE rkhklybi_QueryBI.evaluaciones_ia; DROP TABLE rkhklybi_QueryBI.tokens_recuperacion; DROP TABLE rkhklybi_QueryBI.tokens_api; ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
                     "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms, DROP COLUMN sql_ejecutado;")
         comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
         verificar(entorno.sql(
@@ -325,11 +372,13 @@ def probar(entorno, opciones, casos):
                   "La migración de Laravel no creó la tabla de tokens API.")
         verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='evaluaciones_ia';") == "1",
                   "La migración de Laravel no creó las evaluaciones de IA.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='tokens_recuperacion';") == "1",
+                  "La migración de Laravel no creó los tokens de recuperación.")
         entorno.configurar_lector()
-        return f"19 tablas, migraciones de credenciales, IA, API y evaluación, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+        return f"20 tablas, migraciones de credenciales, IA, API, evaluación y recuperación, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
     caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
-         "Ambos esquemas, 19 tablas y RUC obligatorio.", instalar)
+         "Ambos esquemas, 20 tablas y RUC obligatorio.", instalar)
     visitante, superadmin, admin, usuario, nueva_sesion, otra_empresa = (
         Cliente(entorno.url) for _ in range(6)
     )
@@ -1252,6 +1301,100 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
 
     caso("PER-01", "Gestión de la cuenta autenticada", "Editar identidad y cambiar contraseña sin modificar el rol",
          "Persistencia y revocación de credenciales anteriores con validación de identidad.", perfil_cuenta)
+
+    def recuperacion_cuenta():
+        solicitar = "presentacion/paginas/recuperar-contrasena.html"
+        restablecer = "presentacion/paginas/restablecer-contrasena.html"
+        correo = "cuenta-editada@empresa.test"
+        clave_anterior = "  Clave-Nueva-2026!  "
+        clave_nueva = "Cuenta-Recuperada-2026!"
+        mensaje_generico = "Si la cuenta está registrada y habilitada, recibirás un enlace"
+        solicitante = Cliente(entorno.url)
+        buzon = entorno.buzon
+        verificar(not buzon.mensajes, "El correo de prueba no comenzó vacío.")
+        solicitante.pedir(solicitar, contiene="Enviar enlace de recuperación")
+        solicitante.enviar(solicitar, {"correo": correo}, 419, token="incorrecto")
+        solicitante.enviar(solicitar, {"correo": "desconocido@empresa.test"})
+        solicitante.pedir(solicitar, contiene=mensaje_generico)
+        entorno.sql(f"UPDATE rkhklybi_QueryBI.usuarios SET activo=0 WHERE email='{correo}';")
+        solicitante.enviar(solicitar, {"correo": correo})
+        solicitante.pedir(solicitar, contiene=mensaje_generico)
+        verificar(not buzon.mensajes, "La recuperación envió correo a una cuenta inexistente o inactiva.")
+        entorno.sql(f"UPDATE rkhklybi_QueryBI.usuarios SET activo=1 WHERE email='{correo}';")
+        sesion = Cliente(entorno.url)
+        api = ClienteApi(entorno.url)
+        sesion.entrar(correo, clave_anterior)
+        api.entrar(correo, clave_anterior)
+
+        def ultimo_enlace(destino):
+            recibido = buzon.mensajes[-1]
+            verificar(str(recibido['To']) == destino and str(recibido['Subject']) == 'Recupera tu acceso a QueryBI AI', "El mensaje no se dirigió a la cuenta solicitada.")
+            encontrado = re.search(re.escape(entorno.url + restablecer) + r"\?token=([a-f0-9]{64})", recibido.get_content())
+            verificar(encontrado is not None, "El correo no contiene un enlace basado en APP_URL.")
+            return encontrado[0].removeprefix(entorno.url), encontrado[1]
+
+        solicitante.enviar(solicitar, {"correo": correo})
+        solicitante.pedir(solicitar, contiene=mensaje_generico)
+        verificar(len(buzon.mensajes) == 1, "No se recibió el correo SMTP en el buzón local.")
+        enlace, token = ultimo_enlace(correo)
+        huella = hashlib.sha256(token.encode()).hexdigest()
+        verificar(entorno.sql(f"SELECT huella='{huella}', huella<>'{token}', TIMESTAMPDIFF(MINUTE, creado_en, expira_en) FROM rkhklybi_QueryBI.tokens_recuperacion WHERE correo='{correo}';") == "1\t1\t30",
+                  "El token no quedó almacenado como huella con caducidad de 30 minutos.")
+        solicitante.enviar(solicitar, {"correo": correo})
+        verificar(len(buzon.mensajes) == 1, "Se envió un segundo correo dentro del intervalo de espera.")
+        entorno.sql(f"UPDATE rkhklybi_QueryBI.tokens_recuperacion SET creado_en=DATE_SUB(NOW(), INTERVAL 2 MINUTE) WHERE correo='{correo}';")
+        solicitante.enviar(solicitar, {"correo": correo})
+        enlace_expirable, token_expirable = ultimo_enlace(correo)
+        verificar(len(buzon.mensajes) == 2 and token_expirable != token, "Un reenvío no reemplazó el token anterior.")
+        solicitante.pedir(enlace, 303)
+        solicitante.pedir(restablecer, contiene="Este enlace ya no es válido", excluye='name="clave_nueva"')
+        entorno.sql(f"UPDATE rkhklybi_QueryBI.tokens_recuperacion SET creado_en='2000-01-01', expira_en='2000-01-01 00:30:00' WHERE correo='{correo}';")
+        solicitante.pedir(enlace_expirable, 303)
+        solicitante.pedir(restablecer, contiene="Este enlace ya no es válido", excluye='name="clave_nueva"')
+        solicitante.enviar(solicitar, {"correo": correo})
+        enlace_final, token_final = ultimo_enlace(correo)
+        verificar(len(buzon.mensajes) == 3 and token_final != token_expirable, "No se generó un nuevo enlace después del vencimiento.")
+        segundo = Cliente(entorno.url)
+        for cliente in (solicitante, segundo):
+            _, cabeceras, _ = cliente.pedir(enlace_final, 303)
+            verificar(urlsplit(cabeceras['Location']).path == PREFIJO_WEB + restablecer and not urlsplit(cabeceras['Location']).query
+                      and cabeceras['Referrer-Policy'] == 'no-referrer', "El enlace no redirigió a un formulario sin token en la URL.")
+            cliente.pedir(restablecer, contiene='name="clave_nueva"', excluye=token_final)
+        datos = {"clave_nueva": clave_nueva, "clave_confirmacion": clave_nueva}
+        solicitante.enviar(restablecer, {**datos, "clave_confirmacion": "incorrecta"}, 422, "confirmación deben coincidir")
+        solicitante.enviar(restablecer, datos)
+        solicitante.pedir(LOGIN, contiene="Tu contraseña se restableció")
+        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.tokens_recuperacion WHERE correo='{correo}';") == "0", "El enlace utilizado quedó activo.")
+        segundo.enviar(restablecer, datos, 422, "Este enlace ya no es válido", formulario=solicitar)
+        solicitante.pedir(enlace_final, 303)
+        solicitante.pedir(restablecer, contiene="Este enlace ya no es válido")
+        sesion.pedir(APP + "perfil.php", 303)
+        api.pedir("auth/perfil", 401)
+        Cliente(entorno.url).enviar(LOGIN, {"correo": correo, "clave": clave_anterior}, 200, "No se pudo iniciar sesión")
+        Cliente(entorno.url).entrar(correo, clave_nueva)
+
+        # Un fallo del transporte no debe exponer la cuenta ni dejar un enlace que el usuario no recibió.
+        correo_temporal = "recuperacion-prueba@empresa.test"
+        otra_empresa.enviar(ADM + "usuarios.php" + CREAR, {"nombre": "Prueba Recuperación", "correo": correo_temporal, "clave": "OtraCuenta-2026!", "activo": "1"})
+        buzon.rechazar = True
+        try:
+            solicitante.enviar(solicitar, {"correo": correo_temporal})
+            solicitante.pedir(solicitar, contiene=mensaje_generico)
+        finally:
+            buzon.rechazar = False
+        verificar(len(buzon.mensajes) == 3 and entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.tokens_recuperacion WHERE correo='{correo_temporal}';") == "0",
+                  "Un error SMTP dejó un token activo o cambió la respuesta pública.")
+        solicitante.enviar(solicitar, {"correo": correo_temporal})
+        enlace_temporal, _ = ultimo_enlace(correo_temporal)
+        temporal = Cliente(entorno.url)
+        temporal.entrar(correo_temporal, "OtraCuenta-2026!")
+        temporal.enviar(APP + "perfil.php", {"accion": "clave", "clave_actual": "OtraCuenta-2026!", "clave_nueva": "OtraNueva-2026!", "clave_confirmacion": "OtraNueva-2026!"})
+        solicitante.pedir(enlace_temporal, 303)
+        solicitante.pedir(restablecer, contiene="Este enlace ya no es válido")
+        return "SMTP local, respuesta genérica, huella SHA-256, caducidad, reenvío, uso único, rechazo del transporte y revocación de sesiones y enlaces anteriores comprobados."
+
+    caso("REC-01", "Recuperación de contraseña por correo SMTP", "Solicitar y consumir un enlace usando un buzón SMTP de prueba local",
+         "Restablecer la contraseña con enlace temporal, revocar credenciales y tratar errores sin revelar cuentas.", recuperacion_cuenta)
 
     def reimportar():
         consulta_id = consulta_creada["id"]

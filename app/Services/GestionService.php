@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Empresa;
 use App\Models\TokenApi;
+use App\Models\TokenRecuperacion;
 use App\Models\Usuario;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +100,7 @@ class GestionService
         $empresa->save();
         if ($empresa->estado === 'Inactivo') {
             TokenApi::query()->whereIn('usuario_id', Usuario::query()->where('empresa_id', $empresa->id)->select('id'))->delete();
+            TokenRecuperacion::query()->whereIn('usuario_id', Usuario::query()->where('empresa_id', $empresa->id)->select('id'))->delete();
         }
         return $empresa->id;
     }
@@ -131,6 +133,7 @@ class GestionService
         $cuenta->save();
         if (!$cuenta->activo || $cambiaCorreo) {
             TokenApi::query()->where('usuario_id', $cuenta->id)->delete();
+            TokenRecuperacion::query()->whereKey($cuenta->id)->delete();
         }
         return $cuenta->id;
     }
