@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.usuarios (
     CHECK (CHAR_LENGTH(TRIM(nombre)) BETWEEN 2 AND 80)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.tokens_api (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario_id INT UNSIGNED NOT NULL,
+    huella CHAR(64) NOT NULL COMMENT 'SHA-256 del token de acceso; el token nunca se almacena en texto plano',
+    creado_en DATETIME NOT NULL,
+    expira_en DATETIME NOT NULL,
+    UNIQUE KEY uq_tokens_api_huella (huella),
+    KEY ix_tokens_api_usuario_expira (usuario_id,expira_en),
+    CONSTRAINT fk_tokens_api_usuario FOREIGN KEY (usuario_id) REFERENCES rkhklybi_QueryBI.usuarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS rkhklybi_QueryBI.fuentes_datos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     empresa_id INT UNSIGNED NOT NULL,
@@ -632,7 +643,7 @@ WHERE TABLE_SCHEMA = 'rkhklybi_QueryBI'
   )
 ORDER BY TABLE_NAME, ORDINAL_POSITION;
 
--- Deben aparecer 9 tablas de plataforma y 8 tablas empresariales.
+-- Deben aparecer 10 tablas de plataforma y 8 tablas empresariales.
 SELECT TABLE_SCHEMA,COUNT(*) AS tablas
 FROM information_schema.TABLES
 WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE'

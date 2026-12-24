@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Usuario;
+use App\Services\AccesoService;
 use App\Support\Vista;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class AccesoController extends Controller
 {
+    public function __construct(private AccesoService $acceso) {}
+
     public function login(Request $request)
     {
         $correo = '';
@@ -28,9 +29,8 @@ class AccesoController extends Controller
             if ($request->isMethod('post')) {
                 $correo = strtolower($this->texto($request->input('correo')));
                 $clave = is_string($request->input('clave')) ? $request->input('clave') : '';
-                $cuenta = strlen($correo) <= 120 && filter_var($correo, FILTER_VALIDATE_EMAIL) && $clave !== '' && strlen($clave) <= 4096
-                    ? Usuario::query()->where('email', $correo)->first() : null;
-                if ($cuenta && $cuenta->accesoHabilitado() && Hash::check($clave, $cuenta->password)) {
+                $cuenta = $this->acceso->autenticar($correo, $clave);
+                if ($cuenta) {
                     Auth::login($cuenta);
                     $request->session()->regenerate();
                     return redirect()->to(Vista::inicio(), 303);

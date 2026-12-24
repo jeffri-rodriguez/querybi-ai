@@ -6,6 +6,8 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     RewriteRule ^(?:app|bootstrap|config|database|resources|routes|storage|vendor|tests|pruebas)(?:/|$) - [F,L,NC]
     RewriteRule ^(?:\.[^/]+(?:/.*)?|composer\.(?:json|lock)|artisan|README\.md)$ - [F,L,NC]
     RewriteRule ^presentacion/assets/(.*)$ public/presentacion/assets/$1 [END]

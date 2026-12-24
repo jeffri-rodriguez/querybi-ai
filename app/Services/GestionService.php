@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Empresa;
+use App\Models\TokenApi;
 use App\Models\Usuario;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -104,6 +105,9 @@ class GestionService
         $empresa->fill(['nombre_empresa' => $datos['nombre'], 'correo_contacto' => $datos['correo'],
             'ruc' => $datos['ruc'], 'estado' => $datos['activo'] ? 'Activo' : 'Inactivo']);
         $empresa->save();
+        if ($empresa->estado === 'Inactivo') {
+            TokenApi::query()->whereIn('usuario_id', Usuario::query()->where('empresa_id', $empresa->id)->select('id'))->delete();
+        }
         return $empresa->id;
     }
 
@@ -132,6 +136,9 @@ class GestionService
             $cuenta->password = $hash;
         }
         $cuenta->save();
+        if (!$cuenta->activo) {
+            TokenApi::query()->where('usuario_id', $cuenta->id)->delete();
+        }
         return $cuenta->id;
     }
 }

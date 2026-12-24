@@ -161,7 +161,7 @@ Las URLs del avance anterior permanecen disponibles como rutas de Laravel para c
 
 #### Instalación nueva
 
-El script crea `rkhklybi_QueryBI` con nueve tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
+El script crea `rkhklybi_QueryBI` con diez tablas y `rkhklybi_QueryBI_TiendaDemo` con ocho. Carga las cuentas, fuentes, metadatos y datos sintéticos iniciales en los esquemas vacíos. Comprobar los recuentos que muestra la importación.
 
 Si una instalación ya tiene datos bajo nombres de bases distintos, exportar ambas bases y migrar los datos que se quieran conservar antes de apuntar la aplicación a los esquemas nuevos.
 
@@ -186,10 +186,11 @@ Si una instalación ya tiene datos bajo nombres de bases distintos, exportar amb
 | `rkhklybi_QueryBI` | Empresas, cuentas, fuentes, esquema, historial, resultados y reportes | PHP guarda y consulta los registros de la plataforma. Los reportes se vinculan con las filas guardadas de cada consulta. |
 | `rkhklybi_QueryBI_TiendaDemo` | Datos sintéticos de una tienda: sucursales, empleados, proveedores, clientes, productos, inventario, ventas y detalle | Incluye el esquema y los datos para las consultas de solo lectura de Tienda Demo. |
 
-La plataforma contiene nueve tablas:
+La plataforma contiene diez tablas:
 
 - `empresas`
 - `usuarios`
+- `tokens_api`
 - `fuentes_datos`
 - `esquema_tablas`
 - `esquema_columnas`
@@ -246,7 +247,7 @@ CACHE_STORE=file
 
 Los valores anteriores son un ejemplo para XAMPP. En el servidor del curso, usar las credenciales asignadas. Laravel carga los valores mediante `config/database.php`; las credenciales quedan en `.env`, excluido del repositorio. Si cambia la configuración, ejecutar `php artisan config:clear`.
 
-La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes y los metadatos de generación de IA y SQL ejecutado del historial.
+La instalación inicial del esquema se realiza con `database/sql/scriptBD_compatible.sql`. El script incluye tanto la plataforma como Tienda Demo y conserva los registros existentes. Después de importar las bases, ejecutar `php artisan migrate` para registrar las migraciones de Laravel. Las migraciones de Laravel añaden, si faltan, la columna `credencial_cifrada` de las fuentes los metadatos de generación de IA y SQL ejecutado del historial y la tabla `tokens_api`.
 
 Conservar el valor de `APP_KEY` de la instalación. Laravel lo utiliza para cifrar y recuperar las credenciales de fuentes.
 

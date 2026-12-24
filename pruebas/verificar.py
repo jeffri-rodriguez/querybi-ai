@@ -10,6 +10,7 @@ from pathlib import Path
 import base64
 import csv
 import io
+import hashlib
 import json
 import re
 import secrets
@@ -20,7 +21,7 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
-from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler
+from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler, Request
 
 
 PROYECTO = Path(__file__).resolve().parents[1]
@@ -240,6 +241,42 @@ class Cliente:
         verificar(destino == PREFIJO_WEB + panel, f"La sesión no abrió el panel esperado para {correo}.")
 
 
+class ClienteApi:
+    def __init__(self, url):
+        self.url = url + "api/v1/"
+        self.navegador = build_opener(ProxyHandler({}), SinRedireccion())
+        self.token = None
+
+    def pedir(self, ruta, estado=200, metodo="GET", datos=None, contenido=None, tipo="application/json"):
+        cabeceras = {"Accept": "application/json"}
+        if self.token:
+            cabeceras["Authorization"] = "Bearer " + self.token
+        if datos is not None:
+            contenido = json.dumps(datos, ensure_ascii=False).encode("utf-8")
+        if contenido is not None:
+            cabeceras["Content-Type"] = tipo
+        solicitud = Request(self.url + ruta, data=contenido, headers=cabeceras, method=metodo)
+        try:
+            respuesta = self.navegador.open(solicitud, timeout=40)
+        except HTTPError as error:
+            respuesta = error
+        with respuesta:
+            cuerpo = respuesta.read()
+            verificar(respuesta.getcode() == estado, f"API {metodo} {ruta} respondió {respuesta.getcode()}, se esperaba {estado}.")
+            verificar("no-store" in respuesta.headers.get("Cache-Control", ""), "La API no protege su respuesta de caché.")
+            if estado == 204:
+                verificar(not cuerpo, "La respuesta 204 debe estar vacía.")
+                return None, respuesta.headers
+            verificar(respuesta.headers.get_content_type() == "application/json", "La API respondió con un formato distinto de JSON.")
+            return json.loads(cuerpo), respuesta.headers
+
+    def entrar(self, correo, clave):
+        cuerpo, _ = self.pedir("auth/login", metodo="POST", datos={"correo": correo, "clave": clave})
+        self.token = cuerpo["datos"]["token"]
+        verificar(re.fullmatch(r"[a-f0-9]{64}", self.token) is not None, "El token de acceso no tiene el formato esperado.")
+        return cuerpo["datos"]
+
+
 def id_redireccion(destino, campo):
     return int(parse_qs(urlsplit(destino).query)[campo][0])
 
@@ -263,7 +300,7 @@ def probar(entorno, opciones, casos):
             "SELECT COUNT(*) FROM information_schema.TABLES "
             "WHERE TABLE_SCHEMA IN ('rkhklybi_QueryBI','rkhklybi_QueryBI_TiendaDemo') AND TABLE_TYPE='BASE TABLE';"
         )
-        verificar(cantidad == "17", "La importación no produjo las 17 tablas previstas.")
+        verificar(cantidad == "18", "La importación no produjo las 18 tablas previstas.")
         verificar(entorno.sql(
             "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='rkhklybi_QueryBI' "
             "AND TABLE_NAME='empresas' AND COLUMN_NAME='ruc';"
@@ -276,7 +313,7 @@ def probar(entorno, opciones, casos):
                       "AND TABLE_NAME='historial_consultas' AND COLUMN_NAME IN ('modelo_ia','metodo_ia','duracion_generacion_ms','sql_ejecutado');")
         verificar(entorno.sql(columnas_ia) == "4", "El script no creó los metadatos de IA y SQL ejecutado.")
         # Simular el esquema anterior y comprobar las migraciones de Laravel.
-        entorno.sql("ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
+        entorno.sql("DROP TABLE rkhklybi_QueryBI.tokens_api; ALTER TABLE rkhklybi_QueryBI.fuentes_datos DROP COLUMN credencial_cifrada; "
                     "ALTER TABLE rkhklybi_QueryBI.historial_consultas DROP COLUMN modelo_ia, DROP COLUMN metodo_ia, DROP COLUMN duracion_generacion_ms, DROP COLUMN sql_ejecutado;")
         comando([*entorno.php_cli, "artisan", "migrate", "--force", "--no-ansi"], cwd=entorno.app)
         verificar(entorno.sql(
@@ -284,11 +321,13 @@ def probar(entorno, opciones, casos):
             "AND TABLE_NAME='fuentes_datos' AND COLUMN_NAME='credencial_cifrada';"
         ) == "1", "La migración de Laravel no agregó la credencial cifrada.")
         verificar(entorno.sql(columnas_ia) == "4", "La migración de Laravel no agregó los metadatos de IA y SQL ejecutado.")
+        verificar(entorno.sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='rkhklybi_QueryBI' AND TABLE_NAME='tokens_api';") == "1",
+                  "La migración de Laravel no creó la tabla de tokens API.")
         entorno.configurar_lector()
-        return f"17 tablas, migraciones de credenciales e IA, RUC obligatorio y cuenta lectora lista en {entorno.version}."
+        return f"18 tablas, migraciones de credenciales, IA y API, RUC obligatorio y cuenta lectora lista en {entorno.version}."
 
     caso("BD-01", "Instalación de la base de datos", "Importar el SQL unificado y habilitar el lector",
-         "Ambos esquemas, 17 tablas y RUC obligatorio.", instalar)
+         "Ambos esquemas, 18 tablas y RUC obligatorio.", instalar)
     visitante, superadmin, admin, usuario, nueva_sesion, otra_empresa = (
         Cliente(entorno.url) for _ in range(6)
     )
@@ -995,6 +1034,52 @@ echo json_encode($app->make(App\Services\EsquemaService::class)->contextoConsult
     caso("EJE-01", "Ejecución controlada de consultas validadas",
          "Ejecutar una consulta previa, repetirla y comprobar cambios de permisos y conexión",
          "Conservar un solo resultado, volver a validar permisos y rechazar accesos indebidos.", ejecucion_manual)
+
+    def acceso_api():
+        externo = ClienteApi(entorno.url)
+        cliente = ClienteApi(entorno.url)
+        paralelo = ClienteApi(entorno.url)
+        externo.pedir("auth/perfil", 401)
+        externo.pedir("ruta-inexistente", 404)
+        externo.pedir("auth/login", 405)
+        externo.pedir("auth/login", 400, metodo="POST", contenido=b"{malformado")
+        externo.pedir("auth/login", 415, metodo="POST", contenido=b"correo=demo", tipo="application/x-www-form-urlencoded")
+        externo.pedir("auth/login", 422, metodo="POST", datos={"correo": "invalid", "clave": []})
+        externo.pedir("auth/login", 401, metodo="POST", datos={"correo": "usuario@tienda.test", "clave": "incorrecta"})
+        datos = cliente.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        verificar(datos["tipo"] == "Bearer" and datos["usuario"]["rol"] == "usuario" and datos["expira_en"], "El login no devolvió el token y rol correctos.")
+        perfil, _ = cliente.pedir("auth/perfil")
+        verificar(perfil["datos"] == datos["usuario"] and "password" not in perfil["datos"], "El perfil de la API devolvió datos incorrectos o sensibles.")
+        huella = hashlib.sha256(cliente.token.encode()).hexdigest()
+        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.tokens_api WHERE huella='{huella}' AND usuario_id=3;") == "1",
+                  "El token no quedó almacenado como SHA-256.")
+        verificar(entorno.sql(f"SELECT COUNT(*) FROM rkhklybi_QueryBI.tokens_api WHERE huella='{cliente.token}';") == "0",
+                  "El token quedó almacenado en texto plano.")
+        paralelo.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        verificar(cliente.token != paralelo.token, "Dos sesiones obtuvieron el mismo token.")
+        externo.pedir("auth/perfil?token=" + cliente.token, 401)
+        cliente.pedir("auth/logout", 204, metodo="POST")
+        cliente.pedir("auth/perfil", 401)
+        paralelo.pedir("auth/perfil")
+        entorno.sql(f"UPDATE rkhklybi_QueryBI.tokens_api SET expira_en='2000-01-01' WHERE huella='{hashlib.sha256(paralelo.token.encode()).hexdigest()}';")
+        paralelo.pedir("auth/perfil", 401)
+        externo.pedir("auth/perfil", 401)
+        cuenta = ClienteApi(entorno.url)
+        cuenta.entrar("usuario@tienda.test", "UsuarioDemo2026!")
+        entorno.sql("UPDATE rkhklybi_QueryBI.usuarios SET activo=0 WHERE id=3;")
+        try:
+            cuenta.pedir("auth/perfil", 401)
+        finally:
+            entorno.sql("UPDATE rkhklybi_QueryBI.usuarios SET activo=1 WHERE id=3;")
+        cuenta.pedir("auth/logout", 204, metodo="POST")
+        for _ in range(8):
+            externo.pedir("auth/login", 401, metodo="POST", datos={"correo": "rate-limit@demo.test", "clave": "incorrecta"})
+        externo.pedir("auth/login", 429, metodo="POST", datos={"correo": "rate-limit@demo.test", "clave": "incorrecta"})
+        return "Tokens aleatorios con huella SHA-256, expiración, revocación, JSON, control de cuenta y límite de intentos verificados."
+
+    caso("API-01", "Autenticación REST y ciclo de vida de tokens",
+         "Solicitar tokens, acceder al perfil, revocar, expirar y superar el límite de intentos",
+         "Autenticar con Bearer y responder JSON sin mostrar credenciales ni permitir tokens inválidos.", acceso_api)
 
     def reimportar():
         consulta_id = consulta_creada["id"]
